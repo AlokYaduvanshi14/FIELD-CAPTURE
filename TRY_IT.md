@@ -11,7 +11,8 @@ No Meta glasses are needed. The app uses Meta's **Mock Device Kit**, and the pho
 
 ## 1. Install the app on the phone
 
-The zip includes a ready-built app: `release/FieldCapture.apk`.
+If you received the zip, it includes a ready-built app: `release/FieldCapture.apk`.
+If you downloaded the code from GitHub (folder `FIELD-CAPTURE-main`), there's no APK yet. Build it first, as in **Windows** below, or the README's Setup section on Mac/Linux.
 
 **Option A, over USB (recommended):**
 1. On the phone, open **Settings → About phone** and tap **Build number** 7 times to unlock Developer options. On Xiaomi phones, tap **MIUI/OS version** instead.
@@ -90,6 +91,50 @@ The app's default address `http://127.0.0.1:8000` now reaches the laptop.
 - **Tap on the glasses:** the Device tab's **Tap** button simulates the glasses touchpad: one tap pauses, another resumes.
 
 ---
+
+## Windows (PowerShell)
+`.sh` scripts don't run in PowerShell. Use these instead, from the project folder.
+
+**Build the APK (only if there's no `release\FieldCapture.apk`):**
+1. Install **Android Studio**, then open the `android` folder with **File → Open**. It downloads the SDK and creates `android\local.properties`. Let the first Gradle sync finish.
+2. Build:
+```powershell
+cd android
+```
+```powershell
+.\gradlew.bat :app:assembleDebug
+```
+The APK lands in `android\app\build\outputs\apk\debug\app-debug.apk`. Install it with:
+```powershell
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+`adb.exe` is in `%LOCALAPPDATA%\Android\Sdk\platform-tools`. Alternatively, with the phone plugged in, click **Run ▶** in Android Studio, which builds and installs in one step.
+
+**Back office:**
+```powershell
+cd backend
+```
+```powershell
+python -m venv .venv
+```
+```powershell
+.venv\Scripts\pip install -r requirements.txt
+```
+```powershell
+copy .env.example .env
+```
+Edit `backend\.env` as described above, then start it:
+```powershell
+.venv\Scripts\python -m fieldcapture_backend.api
+```
+Windows Firewall may ask about Python: allow it on **Private networks** if the phone connects over Wi-Fi.
+
+**Connect the phone:** `adb reverse tcp:8000 tcp:8000`, the same as on Mac.
+
+**Make the zip on Windows:**
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\make_zip.ps1
+```
 
 ## Troubleshooting
 | Problem | Fix |
