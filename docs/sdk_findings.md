@@ -24,10 +24,16 @@ Every fact here was checked against the DAT 1.1.0 Android artifacts (they compil
 - With MDK we can simulate power, fold, don/doff, cap-touch tap (pause/resume) and tap-and-hold (stop), plus battery, thermal and update-required states.
 
 ## Measured on device
-(to fill in from `MockGlassesConnectivityTest` and manual runs)
+Device: Redmi 10 (220333QBI), Android 13 / API 33, DAT 1.1.0, Mock Device Kit. Run on 2026-11-28: `MockGlassesConnectivityTest` passed 3/3 (stream + photo + stop, power-off drop, cap-touch pause/resume).
+
 | Measurement | Value | How |
 |---|---|---|
-| Raw frame buffer size at MEDIUM | – | first-frame log line |
-| Session start → STREAMING (mock) | – | connectivity test |
-| powerOff → STOPPED reason | – | `powerOffMidStreamIsReportedAsDeviceLost` |
-| capturePhoto latency (mock) | – | Device screen |
+| Raw frame size with an HEVC file feed, MEDIUM requested | **540×960** (the file's size, **not** 504×896) | first-frame log line |
+| Raw buffer size | 777,600 bytes = 540×960×1.5, i.e. YUV 4:2:0 with no row padding | same |
+| powerOff mid-stream | session error "Session ended by device", then STOPPED ~30 ms later; classified DEVICE_LOST | logcat + test |
+| Cap-touch tap | STREAMING → PAUSED → STREAMING (two taps) | test |
+| capturePhoto latency (mock) | – | Device screen, manual run |
+
+**Finding:** MDK doesn't apply the requested `VideoQuality` to a file feed; it streams at the source resolution. Real glasses scale to the requested size. Quality thresholds must therefore be fitted on frames normalized to a fixed size (we use a long side of 1280 for stills), not on whatever the mock emits.
+
+**Tooling finding (Xiaomi/MIUI):** `adb install` fails with `INSTALL_FAILED_USER_RESTRICTED` even with "Install via USB" on, so APKs are pushed and installed by hand. `am instrument` and `pm grant` still work over adb.

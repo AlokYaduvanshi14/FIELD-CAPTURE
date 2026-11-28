@@ -46,7 +46,7 @@ class MockGlassesConnectivityTest {
   private lateinit var glasses: DatGlassesDevice
 
   @Before
-  fun setUp() = runBlocking {
+  fun setUp(): Unit = runBlocking {
     scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     mock = MockGlassesController(context)
     withContext(Dispatchers.Main) {
@@ -60,7 +60,7 @@ class MockGlassesConnectivityTest {
   }
 
   @After
-  fun tearDown() = runBlocking {
+  fun tearDown(): Unit = runBlocking {
     withContext(Dispatchers.Main) {
       glasses.stop()
       scope.cancel()
@@ -69,7 +69,7 @@ class MockGlassesConnectivityTest {
   }
 
   @Test
-  fun streamsFramesCapturesPhotoAndStopsOnRequest() = runBlocking {
+  fun streamsFramesCapturesPhotoAndStopsOnRequest(): Unit = runBlocking {
     startAndAwaitStreaming()
 
     val frame = withTimeout(10_000) { glasses.frames.first() }
@@ -84,7 +84,7 @@ class MockGlassesConnectivityTest {
   }
 
   @Test
-  fun powerOffMidStreamIsReportedAsDeviceLost() = runBlocking {
+  fun powerOffMidStreamIsReportedAsDeviceLost(): Unit = runBlocking {
     startAndAwaitStreaming()
     withContext(Dispatchers.Main) { mock.powerOff() }
     val stopped = awaitPhase(SessionPhase.STOPPED, timeoutMs = 20_000)
@@ -92,7 +92,7 @@ class MockGlassesConnectivityTest {
   }
 
   @Test
-  fun capTouchTapPausesAndResumes() = runBlocking {
+  fun capTouchTapPausesAndResumes(): Unit = runBlocking {
     startAndAwaitStreaming()
     withContext(Dispatchers.Main) { mock.tap() }
     awaitPhase(SessionPhase.PAUSED)
