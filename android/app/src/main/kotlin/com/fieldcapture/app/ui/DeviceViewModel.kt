@@ -9,7 +9,6 @@ import com.fieldcapture.app.AppContainer
 import com.fieldcapture.core.glasses.DeviceAvailability
 import com.fieldcapture.core.glasses.GlassesEvent
 import com.fieldcapture.core.glasses.GlassesSessionStatus
-import com.fieldcapture.core.glasses.LumaFrame
 import com.fieldcapture.core.glasses.RegistrationStatus
 import com.fieldcapture.core.glasses.SessionPhase
 import com.fieldcapture.glasses.MockGlassesController
@@ -104,16 +103,6 @@ class DeviceViewModel(private val container: AppContainer) : ViewModel() {
 
   fun mock(): MockGlassesController = container.mockGlasses
 
-  suspend fun isCameraPermitted(): Boolean = glasses.isCameraPermitted()
-
-  fun startSession() = glasses.startSession()
-
-  fun pause() = glasses.pause()
-
-  fun resume() = glasses.resume()
-
-  fun stop() = glasses.stop()
-
   fun capturePhoto() {
     if (local.value.isCapturing) return
     local.update { it.copy(isCapturing = true) }
@@ -141,15 +130,6 @@ class DeviceViewModel(private val container: AppContainer) : ViewModel() {
 
   fun addLog(line: String) {
     local.update { it.copy(log = (listOf(line) + it.log).take(MAX_LOG)) }
-  }
-
-  private fun LumaFrame.toBitmap(): Bitmap {
-    val pixels = IntArray(width * height)
-    for (i in pixels.indices) {
-      val y = luma[i].toInt() and 0xFF
-      pixels[i] = (0xFF shl 24) or (y shl 16) or (y shl 8) or y
-    }
-    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
   }
 
   private companion object {

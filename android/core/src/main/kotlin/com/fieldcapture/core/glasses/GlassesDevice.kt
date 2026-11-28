@@ -57,6 +57,8 @@ sealed interface DeviceAvailability {
       val name: String,
       val batteryPercent: Int?,
       val isDonned: Boolean?,
+      /** False when folded. Null when the SDK doesn't know. */
+      val isHingeOpen: Boolean? = null,
   ) : DeviceAvailability
 }
 

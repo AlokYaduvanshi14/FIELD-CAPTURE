@@ -42,4 +42,20 @@ Device: Redmi 10 (220333QBI), Android 13 / API 33, DAT 1.1.0, Mock Device Kit. R
 
 **Finding:** MDK doesn't apply the requested `VideoQuality` to a file feed; it streams at the source resolution. Real glasses scale to the requested size. Quality thresholds must therefore be fitted on frames normalized to a fixed size (we use a long side of 1280 for stills), not on whatever the mock emits.
 
+### Phase 3: lifecycle behaviour measured on device
+`WalkthroughRecoveryTest` + `MockGlassesConnectivityTest`: **8/8 pass** on the Redmi 10 (2026-11-28 13:58).
+
+| Event (Mock Device Kit) | What DAT reports | Time to classify | Our handling |
+|---|---|---|---|
+| `powerOff()` | session error "Session ended by device" or "DAT Wearables App on the glasses is not reachable", then STOPPED; link goes down | ~30 ms | DEVICE_LOST → reconnect with backoff, same walk-through |
+| `fold()` | "Session ended by device", STOPPED, **no `HINGE_CLOSED` stream error, link stays up**; `Device.hingeState` = CLOSED | ~6 ms | HINGE_CLOSED (from hinge state) → "put them back on" → reconnect on unfold |
+| captouch `tapAndHold()` | "Session ended by device", STOPPED, link up, hinge open | 1.5 s (settle window expires) | ENDED_ON_GLASSES → suspended, waits for "resume" |
+| `pause()` then `resume()` 4 ms later | resume() silently ignored (session not yet PAUSED), then PAUSED arrives | – | re-issue resume() when the late PAUSED lands |
+| New session after a drop → STREAMING | | 85–300 ms | |
+
+**Findings:**
+- **A fold is indistinguishable from a tap-and-hold** in the session/stream callbacks. Only the device metadata's `hingeState` separates them. The 1.1.0 changelog says folding now emits `StreamError.HINGE_CLOSED`, but on MDK it didn't arrive before STOPPED.
+- **`resume()` before the PAUSED confirmation is dropped without an error.** Any voice "pause … resume" sequence has to wait for the confirmation or re-issue the call. The state machine re-issues it.
+- **Tap-and-hold costs 1.5 s to classify**, because "nothing else happened" can only be inferred by waiting out the settle window. That's acceptable, since it means the wearer deliberately stopped.
+
 **Tooling finding (Xiaomi/MIUI):** `adb install` fails with `INSTALL_FAILED_USER_RESTRICTED` even with "Install via USB" on, so APKs are pushed and installed by hand. `am instrument` and `pm grant` still work over adb.

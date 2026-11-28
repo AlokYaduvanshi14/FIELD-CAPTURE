@@ -8,6 +8,12 @@
     <!-- Mock Device Kit only: the phone camera stands in for the glasses camera. -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Foreground service: keeps an open walk-through alive with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -41,5 +47,10 @@
                 <data android:scheme="fieldcapture" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".session.WalkthroughService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|camera" />
     </application>
 </manifest>

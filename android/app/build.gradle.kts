@@ -5,6 +5,7 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.android)
   alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.ksp)
 }
 
 val localProperties =
@@ -54,6 +55,9 @@ android {
 
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
 
+// Exported Room schemas are committed so migrations can be reviewed and tested.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 dependencies {
   implementation(project(":glasses"))
   implementation(libs.kotlinx.coroutines.android)
@@ -63,6 +67,9 @@ dependencies {
   implementation(libs.androidx.material.icons.extended)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(libs.room.runtime)
+  implementation(libs.room.ktx)
+  ksp(libs.room.compiler)
 
   testImplementation(libs.junit)
   androidTestImplementation(libs.androidx.test.ext.junit)

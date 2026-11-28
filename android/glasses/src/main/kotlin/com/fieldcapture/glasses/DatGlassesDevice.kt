@@ -22,6 +22,7 @@ import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
 import com.meta.wearable.dat.core.session.DeviceSession
 import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.DonState
+import com.meta.wearable.dat.core.types.HingeState
 import com.meta.wearable.dat.core.types.LinkState
 import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionStatus
@@ -117,6 +118,12 @@ class DatGlassesDevice(
                             when (chosen.donState) {
                               DonState.DONNED -> true
                               DonState.DOFFED -> false
+                              else -> null
+                            },
+                        isHingeOpen =
+                            when (chosen.hingeState) {
+                              HingeState.OPEN -> true
+                              HingeState.CLOSED -> false
                               else -> null
                             },
                     )
@@ -369,12 +376,19 @@ class DatGlassesDevice(
       StreamError.PEAK_POWER_LIMIT -> return StopReason.BATTERY
       else -> Unit
     }
-    // Link state can land a moment after the session stops; give it a short window.
-    val linkDropped =
+    // Link and hinge state can land a moment after the session stops; give them a short window.
+    // Measured on Mock Device Kit: a fold stops the session with "Session ended by device" and no
+    // HINGE_CLOSED stream error while the link stays up, so the hinge state is the only way to
+    // tell a fold from a tap-and-hold.
+    val settled =
         withTimeoutOrNull(LINK_SETTLE_MS) {
-          _availability.first { it !is DeviceAvailability.Connected }
-        } != null
-    return if (linkDropped) StopReason.DEVICE_LOST else StopReason.ENDED_ON_GLASSES
+          _availability.first { it !is DeviceAvailability.Connected || it.isHingeOpen == false }
+        }
+    return when {
+      settled == null -> StopReason.ENDED_ON_GLASSES
+      settled is DeviceAvailability.Connected -> StopReason.HINGE_CLOSED
+      else -> StopReason.DEVICE_LOST
+    }
   }
 
   private fun RegistrationState.toStatus(): RegistrationStatus =

@@ -39,7 +39,6 @@ import com.fieldcapture.core.glasses.SessionPhase
 @Composable
 fun DeviceConnectionScreen(
     viewModel: DeviceViewModel,
-    onStartSession: () -> Unit,
     onRegister: () -> Unit,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -88,20 +87,13 @@ fun DeviceConnectionScreen(
       OutlinedButton(onClick = onRegister) { Text("Connect via Meta AI app") }
     }
 
-    Text("Session", style = MaterialTheme.typography.titleMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Button(
-          onClick = onStartSession,
-          enabled = phase == SessionPhase.IDLE || phase == SessionPhase.STOPPED,
-      ) { Text("Start") }
-      OutlinedButton(onClick = viewModel::pause, enabled = phase == SessionPhase.STREAMING) { Text("Pause") }
-      OutlinedButton(onClick = viewModel::resume, enabled = phase == SessionPhase.PAUSED) { Text("Resume") }
-      OutlinedButton(onClick = viewModel::stop, enabled = phase != SessionPhase.IDLE && phase != SessionPhase.STOPPED) {
-        Text("Stop")
-      }
-      Button(onClick = viewModel::capturePhoto, enabled = phase == SessionPhase.STREAMING && !state.isCapturing) {
-        Text(if (state.isCapturing) "Capturing…" else "Capture photo")
-      }
+    Text("Camera check", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Start a walk-through on the Session tab, then take a test photo here.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Button(onClick = viewModel::capturePhoto, enabled = phase == SessionPhase.STREAMING && !state.isCapturing) {
+      Text(if (state.isCapturing) "Capturing…" else "Capture test photo")
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

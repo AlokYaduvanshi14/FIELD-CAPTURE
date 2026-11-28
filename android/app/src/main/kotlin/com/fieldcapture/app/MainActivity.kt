@@ -7,49 +7,75 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.fieldcapture.app.ui.DeviceConnectionScreen
 import com.fieldcapture.app.ui.DeviceViewModel
+import com.fieldcapture.app.ui.HomeScreen
+import com.fieldcapture.app.ui.SessionScreen
+import com.fieldcapture.app.ui.SessionViewModel
 import com.fieldcapture.glasses.DatPlatform
 import com.fieldcapture.glasses.GlassesCameraPermissionContract
 import kotlinx.coroutines.launch
 
+private enum class Tab(val label: String, val icon: ImageVector) {
+  HOME("Home", Icons.Filled.Home),
+  SESSION("Session", Icons.Filled.RadioButtonChecked),
+  DEVICE("Device", Icons.Filled.Settings),
+}
+
 class MainActivity : ComponentActivity() {
   private val container by lazy { appContainer }
 
-  private val viewModel: DeviceViewModel by lazy {
-    ViewModelProvider(
-        this,
-        object : ViewModelProvider.Factory {
-          @Suppress("UNCHECKED_CAST")
-          override fun <T : ViewModel> create(modelClass: Class<T>): T = DeviceViewModel(container) as T
-        },
-    )[DeviceViewModel::class.java]
-  }
+  private val factory =
+      object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            when (modelClass) {
+              DeviceViewModel::class.java -> DeviceViewModel(container)
+              SessionViewModel::class.java -> SessionViewModel(container)
+              else -> error("Unknown ViewModel $modelClass")
+            } as T
+      }
+  private val deviceViewModel by lazy { ViewModelProvider(this, factory)[DeviceViewModel::class.java] }
+  private val sessionViewModel by lazy { ViewModelProvider(this, factory)[SessionViewModel::class.java] }
 
-  // Step 1: Android runtime permissions. Bluetooth for DAT; camera because Mock Device Kit feeds
-  // the phone camera in as the glasses camera.
+  private var selectedTab by mutableStateOf(Tab.HOME)
+
+  // Android runtime permissions: Bluetooth for DAT; camera because Mock Device Kit feeds the phone
+  // camera in as the glasses camera; notifications for the walk-through's ongoing notification.
   private val androidPermissions =
       registerForActivityResult(RequestMultiplePermissions()) { results ->
-        val denied = results.filterValues { !it }.keys
-        if (denied.isEmpty()) {
-          container.initializeGlassesPlatform()
-        } else {
-          viewModel.addLog("permissions denied: ${denied.joinToString()}")
-        }
+        val denied = results.filterValues { !it }.keys - Manifest.permission.POST_NOTIFICATIONS
+        if (denied.isEmpty()) container.initializeGlassesPlatform()
+        else deviceViewModel.addLog("permissions denied: ${denied.joinToString()}")
       }
 
-  // Step 2: DAT camera permission (Meta AI app on real glasses; simulated by MDK).
+  // DAT camera permission (Meta AI app on real glasses; simulated by MDK).
   private val glassesCameraPermission =
       registerForActivityResult(GlassesCameraPermissionContract()) { granted ->
-        if (granted) viewModel.startSession() else viewModel.addLog("glasses camera permission denied")
+        if (granted) beginWalkthrough() else deviceViewModel.addLog("glasses camera permission denied")
       }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,12 +86,33 @@ class MainActivity : ComponentActivity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     setContent {
       MaterialTheme {
-        Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
-          DeviceConnectionScreen(
-              viewModel = viewModel,
-              onStartSession = ::startSessionWithPermission,
-              onRegister = { DatPlatform.startRegistration(this) },
-          )
+        Scaffold(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+            bottomBar = {
+              NavigationBar {
+                Tab.entries.forEach { tab ->
+                  NavigationBarItem(
+                      selected = selectedTab == tab,
+                      onClick = { selectedTab = tab },
+                      icon = { Icon(tab.icon, contentDescription = tab.label) },
+                      label = { Text(tab.label) },
+                  )
+                }
+              }
+            },
+        ) { padding ->
+          Box(Modifier.padding(padding)) {
+            when (selectedTab) {
+              Tab.HOME ->
+                  HomeScreen(
+                      sessionViewModel,
+                      onStartWalkthrough = ::startWalkthrough,
+                      onOpenSession = { selectedTab = Tab.SESSION },
+                  )
+              Tab.SESSION -> SessionScreen(sessionViewModel, onStartWalkthrough = ::startWalkthrough)
+              Tab.DEVICE -> DeviceConnectionScreen(deviceViewModel, onRegister = { DatPlatform.startRegistration(this@MainActivity) })
+            }
+          }
         }
       }
     }
@@ -73,13 +120,21 @@ class MainActivity : ComponentActivity() {
 
   override fun onStart() {
     super.onStart()
-    androidPermissions.launch(DatPlatform.requiredAndroidPermissions + Manifest.permission.CAMERA)
+    androidPermissions.launch(
+        DatPlatform.requiredAndroidPermissions +
+            Manifest.permission.CAMERA +
+            Manifest.permission.POST_NOTIFICATIONS,
+    )
   }
 
-  private fun startSessionWithPermission() {
+  private fun startWalkthrough() {
     lifecycleScope.launch {
-      if (viewModel.isCameraPermitted()) viewModel.startSession()
-      else glassesCameraPermission.launch(Unit)
+      if (container.glasses.isCameraPermitted()) beginWalkthrough() else glassesCameraPermission.launch(Unit)
     }
+  }
+
+  private fun beginWalkthrough() {
+    container.walkthrough.start()
+    selectedTab = Tab.SESSION
   }
 }

@@ -12,6 +12,14 @@ Each entry gives the decision, why it was made, and what would change it.
 - **Raw YUV stream at MEDIUM (504×896) and 15 fps for live checks, with `capturePhoto()` for the evidence image.** The live frames give instant feedback for blur and darkness before the still is taken. The still is the image the extraction model sees.
 - **Screen stays on during a walk-through.** Raw frames stop when the app is backgrounded. The alternative (a compressed stream plus an in-app HEVC decode) costs about a day. On a chest-mounted phone, keeping the screen on is acceptable. For real glasses, the compressed stream is noted in "with two more weeks".
 
+## Session lifecycle (Phase 3)
+- **Walk-through ≠ DAT session.** A walk-through (the job record's session) stays open across any number of DAT sessions. DAT sessions are terminal once STOPPED, so each drop ends one and recovery opens a new one with the same job and session IDs. The logic is a pure reducer in `:core` (`WalkthroughStateMachine`) with 21 unit tests.
+- **Drop policy by cause.** Power or Bluetooth loss and folds reconnect automatically: the first retry comes at once when the link returns, with backoff of 1, 2, 4, 8, 16, then 30 s while it doesn't. **Tap-and-hold suspends** and waits for "resume". It may be deliberate, and fighting the wearer with automatic reconnects is worse than one spoken word.
+- **After process death the camera never restarts by itself.** The unfinished walk-through is restored as suspended and announced. Turning a camera on without the wearer knowing is a privacy and trust problem.
+- **Everything is spoken; nothing needs the screen.** Each transition has a short TTS line, written for someone in gloves in an attic. Messages queue rather than interrupt, so "disconnected" is never cut off by "reconnected".
+- **The foreground service** keeps timers and (from Phase 4) the microphone alive with the screen off. Its notification has Pause, Resume and End.
+- **The journal is append-only** (Room `session_events`). Pauses and disconnects in the job record are derived from it, never from in-memory state.
+
 ## Assumptions
 - One technician, one job, one pair of glasses per session.
 - The back office runs on a laptop on the same Wi-Fi as the phone, or behind an HTTPS tunnel.
