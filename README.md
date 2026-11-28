@@ -2,7 +2,7 @@
 
 An Android app on Meta's **Wearables Device Access Toolkit (DAT) 1.1.0** that turns a technician's spoken walk-through into a validated JSON job record with draft estimate line items. It is developed and demonstrated on **Mock Device Kit**: no glasses needed.
 
-**Just want to try it? See [TRY_IT.md](TRY_IT.md).**
+**Just want to try it? See [TRY_IT.md](TRY_IT.md). On Windows with VS Code: [docs/windows_vscode.md](docs/windows_vscode.md).**
 
 > "capture nameplate" → "capture damage, kitchen, north wall" → "note: subfloor soft by the cabinet" → job record with extracted fields (each with a confidence score), evidence photos, session history and draft line items.
 

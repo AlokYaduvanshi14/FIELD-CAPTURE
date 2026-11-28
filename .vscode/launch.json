@@ -1,0 +1,22 @@
+{
+  // Run and Debug (Ctrl+Shift+D): start the back office under the debugger, with breakpoints.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Back office (debug)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "fieldcapture_backend.api",
+      "cwd": "${workspaceFolder}/backend",
+      "justMyCode": true
+    },
+    {
+      "name": "Eval (dry run)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/eval/run_eval.py",
+      "args": ["--dry-run"],
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

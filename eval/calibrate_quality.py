@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import csv
 import json
 import subprocess
@@ -26,6 +27,8 @@ REPO = Path(__file__).resolve().parents[1]
 DATASET = REPO / "eval" / "dataset"
 METRICS_CSV = REPO / "eval" / "reports" / "quality_metrics.csv"
 THRESHOLDS = REPO / "config" / "quality_thresholds.json"
+# gradlew.bat on Windows, ./gradlew elsewhere
+GRADLEW = str(REPO / "android" / "gradlew.bat") if os.name == "nt" else "./gradlew"
 
 # check -> (metric column, direction, label issues it should catch, kinds it applies to)
 CHECKS = {
@@ -41,7 +44,7 @@ CHECKS = {
 
 def run_quality_cli() -> None:
     METRICS_CSV.parent.mkdir(parents=True, exist_ok=True)
-    cmd = ["./gradlew", "-q", ":quality-cli:run", f"--args={DATASET / 'images'} {METRICS_CSV}"]
+    cmd = [GRADLEW, "-q", ":quality-cli:run", f"--args={DATASET / 'images'} {METRICS_CSV}"]
     subprocess.run(cmd, cwd=REPO / "android", check=True)
 
 
@@ -124,7 +127,7 @@ def main() -> None:
     out = {**current, **fitted, "source": f"fitted on {len(rows)} labelled frames, {date.today()} (max false retake {args.max_false_retake})"}
     THRESHOLDS.write_text(json.dumps(out, indent=2) + "\n")
     # Re-score with the new thresholds so the overall numbers reflect what ships.
-    subprocess.run(["./gradlew", "-q", ":quality-cli:run", f"--args={DATASET / 'images'} {METRICS_CSV} {THRESHOLDS}"], cwd=REPO / "android", check=True)
+    subprocess.run([GRADLEW, "-q", ":quality-cli:run", f"--args={DATASET / 'images'} {METRICS_CSV} {THRESHOLDS}"], cwd=REPO / "android", check=True)
     totals = overall(load(), out)
     md = ["# Capture-quality calibration", "", f"{len(rows)} labelled frames. Thresholds fitted per check to maximise catch rate minus false-retake rate, with false retakes capped at {args.max_false_retake:.0%}.", "",
           "| check | metric | threshold | catch rate (n problem) | false retake (n usable) | note |", "|---|---|---|---|---|---|", *report, "",

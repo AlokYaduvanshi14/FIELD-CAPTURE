@@ -93,6 +93,8 @@ The app's default address `http://127.0.0.1:8000` now reaches the laptop.
 ---
 
 ## Windows (PowerShell)
+Full Windows + VS Code guide, from installing the tools to running the tests: [docs/windows_vscode.md](docs/windows_vscode.md). The short version:
+
 `.sh` scripts don't run in PowerShell. Use these instead, from the project folder.
 
 **Build the APK (only if there's no `release\FieldCapture.apk`):**

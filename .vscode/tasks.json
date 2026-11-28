@@ -1,0 +1,74 @@
+{
+  // Terminal → Run Task… (or Ctrl+Shift+P → "Tasks: Run Task"). Works on Windows, macOS and Linux.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Backend: install",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "windows": { "command": "python -m venv .venv; .venv\\Scripts\\python -m pip install -r requirements.txt" },
+      "command": "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt",
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend: run",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "windows": { "command": ".venv\\Scripts\\python -m fieldcapture_backend.api" },
+      "command": ".venv/bin/python -m fieldcapture_backend.api",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend: tests",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "windows": { "command": ".venv\\Scripts\\python -m pytest -q" },
+      "command": ".venv/bin/python -m pytest -q",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: core unit tests",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/android" },
+      "windows": { "command": ".\\gradlew.bat :core:test" },
+      "command": "./gradlew :core:test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: build APK",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/android" },
+      "windows": { "command": ".\\gradlew.bat :app:assembleDebug" },
+      "command": "./gradlew :app:assembleDebug",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: install on phone + connect to backend",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/android" },
+      "command": "adb install -r app/build/outputs/apk/debug/app-debug.apk; adb reverse tcp:8000 tcp:8000",
+      "dependsOn": "Android: build APK",
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: on-device tests",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/android" },
+      "windows": { "command": "adb reverse tcp:8000 tcp:8000; .\\gradlew.bat :app:connectedDebugAndroidTest" },
+      "command": "adb reverse tcp:8000 tcp:8000; ./gradlew :app:connectedDebugAndroidTest",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Eval: check labels",
+      "type": "shell",
+      "windows": { "command": "backend\\.venv\\Scripts\\python eval\\run_eval.py --dry-run" },
+      "command": "backend/.venv/bin/python eval/run_eval.py --dry-run",
+      "problemMatcher": []
+    }
+  ]
+}
