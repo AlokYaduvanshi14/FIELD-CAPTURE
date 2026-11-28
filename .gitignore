@@ -23,3 +23,7 @@ backend/data/
 
 # macOS
 .DS_Store
+
+# Back office secrets and data
+backend/.env
+backend/data/

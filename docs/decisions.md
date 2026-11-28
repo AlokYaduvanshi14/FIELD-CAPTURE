@@ -32,6 +32,37 @@ Each entry gives the decision, why it was made, and what would change it.
 - **The mic listens only when the app is on screen or a walk-through is open.** Unrecognised speech is counted, never stored. Recognised commands go into `voice_events` with their n-best alternatives, so command accuracy can be measured.
 - **Evidence is written with temp-file + fsync + rename** before its database row exists. The capture ID is generated on the phone and is the upload idempotency key. A retake keeps the old photo and marks it `superseded_by`.
 
+## Capture quality (Phase 5)
+- **The metrics live in pure Kotlin `:core`** and run on luma downscaled to a 640 px long side, so a threshold means the same thing at any resolution. `quality-cli` runs the identical code on a laptop, so calibration measures what ships.
+- **Checks:**
+  - Laplacian-variance sharpness on the central 60% of the frame.
+  - Mean luma and the crushed-shadow fraction (darkness).
+  - Clipped-highlight fraction (glare; nameplates only, since a bright window behind a damaged wall is normal).
+  - Global contrast (a flat or no-detail frame).
+  - Border gradient energy and gradient centroid (a nameplate cut off or off-centre).
+- **Only motion blur is retried automatically** (up to 3 shots after a 1.5 s hold-steady gate on live frames). Darkness, glare and framing need the technician, so they get a specific spoken instruction instead.
+- **A photo that still fails is saved anyway**, flagged `RETAKE_SUGGESTED`. Throwing away the only photo of a damaged area is worse than keeping a soft one, and "retake" replaces it while keeping the original.
+- **Thresholds are fitted, not guessed:** `eval/calibrate_quality.py` caps false retakes on usable frames at 10%, because a prompt that cries wolf gets ignored. They ship inside the APK from `config/`.
+
+## Extraction and records (Phases 6–7)
+- **One model call per capture, with a strict JSON schema** (structured outputs), and Pydantic validation of every response. Invalid output counts as a failure, never "fixed up".
+- **The prompt prefers "illegible" to guessing.** A wrong serial on a claim is worse than a missing one; precision is reported separately from recall.
+- **The model's confidence is the starting point, not the answer.** Validation rules lower it, and record why (`flags`):
+  - Format checks, look-alike characters, missing evidence.
+  - A model equal to the serial.
+  - Implausible dates.
+  - Serial-number date decoding (A.O. Smith YYWW, Bradford White letter codes; other brands are never guessed).
+  - Area consistency, and no scale reference.
+  - Image issues the model reported.
+- **The record is rebuilt from the database on every request** and validated against the published JSON Schema before it leaves the server.
+- **Estimation is deterministic rules** over observations, with a written rationale and source observation for every line. Quantities are `visual_estimate` (affected area plus a cut-back allowance, rounded up, with minimums) or `allowance`. Never "measured".
+
+## Offline sync (Phase 8)
+- **A capture is saved and queued in the same moment.** A persistent outbox in Room sends, in order, the job (session and journal), each capture, then "finalize". WorkManager runs passes when a network exists and wakes the app for retries.
+- **Idempotency key = the phone-generated capture UUID plus SHA-256.** The server returns 200 "duplicate" for a repeat, and 409 for the same id with different bytes, so evidence is never overwritten.
+- **Only an explicit "your data is wrong" (4xx) marks an item failed.** No network, 5xx, 429 and auth or URL misconfiguration are all retried with backoff (5 s doubling to 10 min, with jitter). Giving up would lose evidence.
+- **Retakes don't cost extraction:** superseded photos are uploaded as evidence but not sent to the model.
+
 ## Assumptions
 - One technician, one job, one pair of glasses per session.
 - The back office runs on a laptop on the same Wi-Fi as the phone, or behind an HTTPS tunnel.
