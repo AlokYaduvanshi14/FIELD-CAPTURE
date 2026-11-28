@@ -264,19 +264,61 @@ class DatGlassesDevice(
             _events.emit(GlassesEvent.Warning(error.description))
           }
         }
+    val stats = FrameStats()
     sessionJobs +=
         scope.launch(Dispatchers.Default) {
           stream.videoStream.collect { frame ->
-            // Skip the copy when nobody is looking (no preview, no capture in progress).
-            if (frame.isCompressed || _frames.subscriptionCount.value == 0) return@collect
-            val luma = FrameConversion.lumaOf(frame) ?: return@collect
+            stats.received++
             if (!loggedFrameLayout) {
               loggedFrameLayout = true
-              Log.i(TAG, "Raw frame ${frame.width}x${frame.height}, buffer ${frame.buffer.capacity()} bytes")
+              Log.i(
+                  TAG,
+                  "First frame ${frame.width}x${frame.height}, compressed=${frame.isCompressed}, " +
+                      "codecConfig=${frame.isCodecConfig}, buffer remaining=${frame.buffer.remaining()} " +
+                      "capacity=${frame.buffer.capacity()}",
+              )
             }
+            if (frame.isCompressed) {
+              stats.compressed++
+              return@collect
+            }
+            // Skip the copy when nobody is looking (no preview, no capture in progress).
+            if (_frames.subscriptionCount.value == 0) return@collect
+            val luma = FrameConversion.lumaOf(frame)
+            if (luma == null) {
+              stats.unreadable++
+              return@collect
+            }
+            stats.delivered++
             _frames.tryEmit(luma)
           }
         }
+    sessionJobs +=
+        scope.launch {
+          while (true) {
+            kotlinx.coroutines.delay(FRAME_STATS_INTERVAL_MS)
+            Log.i(TAG, "Frames last ${FRAME_STATS_INTERVAL_MS / 1000}s: $stats, subscribers=${_frames.subscriptionCount.value}")
+            stats.reset()
+          }
+        }
+  }
+
+  /** Frame counters, logged periodically: the first thing to check when the preview is blank. */
+  private class FrameStats {
+    @Volatile var received = 0
+    @Volatile var compressed = 0
+    @Volatile var unreadable = 0
+    @Volatile var delivered = 0
+
+    fun reset() {
+      received = 0
+      compressed = 0
+      unreadable = 0
+      delivered = 0
+    }
+
+    override fun toString() =
+        "received=$received compressed=$compressed unreadable=$unreadable delivered=$delivered"
   }
 
   private fun publishPhase() {
@@ -295,7 +337,10 @@ class DatGlassesDevice(
           DeviceSessionState.STOPPING -> SessionPhase.STOPPING
           DeviceSessionState.STOPPED -> return
         }
-    if (_session.value.phase != phase) _session.value = GlassesSessionStatus(phase)
+    if (_session.value.phase != phase) {
+      Log.i(TAG, "Phase $phase (session=$sessionState, stream=$streamState)")
+      _session.value = GlassesSessionStatus(phase)
+    }
   }
 
   private fun onSessionStopped(session: DeviceSession) {
@@ -345,6 +390,7 @@ class DatGlassesDevice(
     const val TAG = "FieldCapture:Glasses"
     const val PHOTO_TIMEOUT_MS = 10_000L
     const val LINK_SETTLE_MS = 1_500L
+    const val FRAME_STATS_INTERVAL_MS = 5_000L
     val BUSY_PHASES = setOf(SessionPhase.CONNECTING, SessionPhase.STREAMING, SessionPhase.PAUSED, SessionPhase.STOPPING)
   }
 }

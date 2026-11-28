@@ -32,7 +32,13 @@ Device: Redmi 10 (220333QBI), Android 13 / API 33, DAT 1.1.0, Mock Device Kit. R
 | Raw buffer size | 777,600 bytes = 540×960×1.5, i.e. YUV 4:2:0 with no row padding | same |
 | powerOff mid-stream | session error "Session ended by device", then STOPPED ~30 ms later; classified DEVICE_LOST | logcat + test |
 | Cap-touch tap | STREAMING → PAUSED → STREAMING (two taps) | test |
-| capturePhoto latency (mock) | – | Device screen, manual run |
+| Raw frames with the **phone back camera** as feed, MEDIUM / 15 fps requested | **480×640 at ~30 fps** (145–150 frames per 5 s); buffer 460,800 B = 480×640×1.5 | frame-stats log, 2026-11-28 13:33–13:35 |
+| capturePhoto, phone-camera feed | **480×640 JPEG, 1,020–1,367 ms** over 9 captures; 60–102 KB for normal scenes, 2 KB for a black frame | Device screen event log |
+| Compressed frames received with `compressVideo=false` | 0 | frame-stats log |
+
+**Finding:** with the phone-camera feed, MDK ignores both the requested size and the requested fps (480×640 at 30 fps instead of 504×896 at 15), and in-stream photos are only 480×640. That's too low to judge nameplate legibility from mock captures. So the eval measures extraction on the user's own full-resolution photos, scaled down to the real glasses' stream and photo sizes, and the demo's mock captures are treated as a pipeline check, not an accuracy check.
+
+**Debugging note:** an earlier manual run showed a blank preview, and the old build only logged the first frame when the preview was subscribed. Frame counters (received / compressed / unreadable / delivered, every 5 s) now make that case visible. In the re-run, frames flowed from the first second.
 
 **Finding:** MDK doesn't apply the requested `VideoQuality` to a file feed; it streams at the source resolution. Real glasses scale to the requested size. Quality thresholds must therefore be fitted on frames normalized to a fixed size (we use a long side of 1280 for stills), not on whatever the mock emits.
 
