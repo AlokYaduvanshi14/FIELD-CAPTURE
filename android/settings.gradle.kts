@@ -23,7 +23,7 @@ dependencyResolutionManagement {
 rootProject.name = "FieldCapture"
 
 // Pure-Kotlin modules: build and test on any JDK 17+, no Android SDK needed.
-include(":core")
+include(":core", ":quality-cli")
 
 // Android modules need an SDK. Including them only when one is configured lets
 // `./gradlew :core:test` run on a clean machine (and in CI) without the SDK.

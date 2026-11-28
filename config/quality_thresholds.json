@@ -1,0 +1,12 @@
+{
+  "source": "provisional defaults (not yet fitted on the dataset; run eval/calibrate_quality.py)",
+  "minSharpness": 60.0,
+  "minMeanLuma": 45.0,
+  "maxDarkFraction": 0.55,
+  "maxGlareFraction": 0.08,
+  "minContrast": 18.0,
+  "minEdgeDensity": 4.0,
+  "maxBorderEnergyRatio": 1.6,
+  "maxCentroidOffset": 0.45,
+  "maxMotion": 6.0
+}
