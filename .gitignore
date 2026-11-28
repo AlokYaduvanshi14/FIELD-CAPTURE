@@ -1,0 +1,25 @@
+# Secrets
+.env
+*.env
+!.env.example
+android/local.properties
+
+# Android / Gradle
+.gradle/
+build/
+*.apk
+*.aab
+.idea/
+*.iml
+captures/
+.kotlin/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+backend/data/
+
+# macOS
+.DS_Store

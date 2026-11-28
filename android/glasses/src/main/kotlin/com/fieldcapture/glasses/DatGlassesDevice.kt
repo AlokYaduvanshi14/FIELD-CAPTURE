@@ -1,0 +1,352 @@
+package com.fieldcapture.glasses
+
+import android.util.Log
+import com.fieldcapture.core.glasses.CapturedPhoto
+import com.fieldcapture.core.glasses.DeviceAvailability
+import com.fieldcapture.core.glasses.GlassesDevice
+import com.fieldcapture.core.glasses.GlassesEvent
+import com.fieldcapture.core.glasses.GlassesSessionStatus
+import com.fieldcapture.core.glasses.LumaFrame
+import com.fieldcapture.core.glasses.RegistrationStatus
+import com.fieldcapture.core.glasses.SessionPhase
+import com.fieldcapture.core.glasses.StopReason
+import com.meta.wearable.dat.camera.Camera
+import com.meta.wearable.dat.camera.Stream
+import com.meta.wearable.dat.camera.addCamera
+import com.meta.wearable.dat.camera.types.StreamConfiguration
+import com.meta.wearable.dat.camera.types.StreamError
+import com.meta.wearable.dat.camera.types.StreamState
+import com.meta.wearable.dat.camera.types.VideoQuality
+import com.meta.wearable.dat.core.Wearables
+import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
+import com.meta.wearable.dat.core.session.DeviceSession
+import com.meta.wearable.dat.core.session.DeviceSessionState
+import com.meta.wearable.dat.core.types.DonState
+import com.meta.wearable.dat.core.types.LinkState
+import com.meta.wearable.dat.core.types.Permission
+import com.meta.wearable.dat.core.types.PermissionStatus
+import com.meta.wearable.dat.core.types.RegistrationState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * [GlassesDevice] backed by Meta's Wearables Device Access Toolkit 1.1.0. The same code drives
+ * real glasses and Mock Device Kit: MDK replaces the transport underneath `Wearables`, not the API.
+ *
+ * Lifecycle rules from the SDK that shape this class:
+ * - `DeviceSession.start/stop/pause/resume` are fire-and-forget; truth comes from `state`.
+ * - A capability can only be added once the session is STARTED, and only once per session (a
+ *   resumed session keeps its camera).
+ * - STOPPED is terminal. Reconnecting after a drop means a brand-new session.
+ * - Raw (uncompressed) frames pause when the app leaves the foreground; the app therefore keeps the
+ *   screen on during a walk-through (see docs/decisions.md).
+ */
+class DatGlassesDevice(
+    private val scope: CoroutineScope,
+    private val videoQuality: VideoQuality = VideoQuality.MEDIUM,
+    private val frameRate: Int = 15,
+) : GlassesDevice {
+
+  private val _registration = MutableStateFlow(RegistrationStatus.UNAVAILABLE)
+  override val registration: StateFlow<RegistrationStatus> = _registration.asStateFlow()
+
+  private val _availability = MutableStateFlow<DeviceAvailability>(DeviceAvailability.NoDevice)
+  override val availability: StateFlow<DeviceAvailability> = _availability.asStateFlow()
+
+  private val _session = MutableStateFlow(GlassesSessionStatus.Idle)
+  override val session: StateFlow<GlassesSessionStatus> = _session.asStateFlow()
+
+  private val _frames =
+      MutableSharedFlow<LumaFrame>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+  override val frames: Flow<LumaFrame> = _frames.asSharedFlow()
+
+  private val _events =
+      MutableSharedFlow<GlassesEvent>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+  override val events: Flow<GlassesEvent> = _events.asSharedFlow()
+
+  private var observing = false
+
+  // Per-session state. Only touched from the main dispatcher of [scope].
+  private var activeSession: DeviceSession? = null
+  private var camera: Camera? = null
+  private val sessionJobs = mutableListOf<Job>()
+  private var sessionState = DeviceSessionState.IDLE
+  private var streamState = StreamState.STOPPED
+  private var stopRequested = false
+  private var lastStreamError: StreamError? = null
+  private var loggedFrameLayout = false
+
+  /** Start following registration and device state. Call after `Wearables.initialize()`. */
+  fun startObserving() {
+    if (observing) return
+    observing = true
+    scope.launch { Wearables.registrationState.collect { _registration.value = it.toStatus() } }
+    scope.launch {
+      Wearables.devices.collectLatest { ids ->
+        val metadata = ids.mapNotNull { Wearables.devicesMetadata[it] }
+        if (metadata.isEmpty()) {
+          _availability.value = DeviceAvailability.NoDevice
+          return@collectLatest
+        }
+        combine(metadata) { it.toList() }
+            .collect { devices ->
+              // Several pairs can be known; prefer whichever is actually linked.
+              val chosen = devices.firstOrNull { it.linkState == LinkState.CONNECTED } ?: devices.first()
+              val name = chosen.name.ifBlank { "Meta glasses" }
+              _availability.value =
+                  if (chosen.linkState == LinkState.CONNECTED) {
+                    DeviceAvailability.Connected(
+                        name = name,
+                        batteryPercent = chosen.batteryLevel.takeIf { it > 0 },
+                        isDonned =
+                            when (chosen.donState) {
+                              DonState.DONNED -> true
+                              DonState.DOFFED -> false
+                              else -> null
+                            },
+                    )
+                  } else {
+                    DeviceAvailability.Disconnected(name)
+                  }
+            }
+      }
+    }
+  }
+
+  /** DAT camera permission (granted through the Meta AI app, or simulated by MDK). */
+  suspend fun isCameraPermitted(): Boolean {
+    var granted = false
+    Wearables.checkPermissionStatus(Permission.CAMERA)
+        .onSuccess { granted = it == PermissionStatus.Granted }
+        .onFailure { error, _ -> Log.w(TAG, "Camera permission check failed: ${error.description}") }
+    return granted
+  }
+
+  override fun startSession() {
+    if (_session.value.phase in BUSY_PHASES) return
+    stopRequested = false
+    lastStreamError = null
+    sessionState = DeviceSessionState.IDLE
+    streamState = StreamState.STOPPED
+    _session.value = GlassesSessionStatus(SessionPhase.CONNECTING)
+
+    Wearables.createSession(AutoDeviceSelector())
+        .fold(
+            onSuccess = { created ->
+              activeSession = created
+              observeSession(created)
+              created.start()
+            },
+            onFailure = { error, _ ->
+              Log.e(TAG, "createSession failed: ${error.description}")
+              _session.value =
+                  GlassesSessionStatus(SessionPhase.STOPPED, StopReason.ERROR, error.description)
+            },
+        )
+  }
+
+  override fun pause() {
+    activeSession?.pause()
+  }
+
+  override fun resume() {
+    activeSession?.resume()
+  }
+
+  override fun stop() {
+    val current = activeSession
+    if (current == null) {
+      if (_session.value.phase != SessionPhase.IDLE) {
+        _session.value = GlassesSessionStatus(SessionPhase.STOPPED, StopReason.REQUESTED)
+      }
+      return
+    }
+    stopRequested = true
+    current.stop()
+  }
+
+  override suspend fun capturePhoto(): Result<CapturedPhoto> {
+    val stream = camera?.stream
+    if (stream == null || _session.value.phase != SessionPhase.STREAMING) {
+      return Result.failure(GlassesException("Glasses are not streaming"))
+    }
+    val photo =
+        withTimeoutOrNull(PHOTO_TIMEOUT_MS) {
+          stream
+              .capturePhoto()
+              .fold(
+                  onSuccess = { Result.success(it) },
+                  onFailure = { error, _ -> Result.failure(GlassesException(error.description)) },
+              )
+        } ?: return Result.failure(GlassesException("Photo transfer timed out after ${PHOTO_TIMEOUT_MS}ms"))
+    return photo.mapCatching { withContext(Dispatchers.Default) { PhotoConversion.toCapturedPhoto(it) } }
+  }
+
+  private fun observeSession(session: DeviceSession) {
+    // UNDISPATCHED so the collectors subscribe before start() runs and no transition is missed.
+    sessionJobs +=
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+          session.errors.collect { error ->
+            Log.e(TAG, "Session error: ${error.description}")
+            _events.emit(GlassesEvent.Error(error.description))
+          }
+        }
+    sessionJobs +=
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+          session.state.collect { state ->
+            sessionState = state
+            when (state) {
+              DeviceSessionState.STARTED -> if (camera == null) attachCamera(session)
+              DeviceSessionState.STOPPED -> onSessionStopped(session)
+              else -> Unit
+            }
+            publishPhase()
+          }
+        }
+  }
+
+  private fun attachCamera(session: DeviceSession) {
+    session
+        .addCamera(
+            StreamConfiguration(
+                videoQuality = videoQuality,
+                frameRate = frameRate,
+                // Raw YUV so the phone can run quality checks on live frames without an HEVC
+                // decoder. Trade-off: raw frames stop while the app is backgrounded.
+                compressVideo = false,
+            ),
+        )
+        .fold(
+            onSuccess = { added ->
+              camera = added
+              observeStream(added.stream)
+              added.stream.start().onFailure { error, _ ->
+                Log.e(TAG, "Stream start failed: ${error.description}")
+                scope.launch { _events.emit(GlassesEvent.Error(error.description)) }
+              }
+            },
+            onFailure = { error, _ ->
+              Log.e(TAG, "addCamera failed: ${error.description}")
+              scope.launch { _events.emit(GlassesEvent.Error(error.description)) }
+              session.stop()
+            },
+        )
+  }
+
+  private fun observeStream(stream: Stream) {
+    sessionJobs +=
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+          stream.state.collect { state ->
+            streamState = state
+            publishPhase()
+          }
+        }
+    sessionJobs +=
+        scope.launch {
+          stream.errorStream.collect { error ->
+            lastStreamError = error
+            Log.w(TAG, "Stream error: ${error.description}")
+            _events.emit(GlassesEvent.Warning(error.description))
+          }
+        }
+    sessionJobs +=
+        scope.launch(Dispatchers.Default) {
+          stream.videoStream.collect { frame ->
+            // Skip the copy when nobody is looking (no preview, no capture in progress).
+            if (frame.isCompressed || _frames.subscriptionCount.value == 0) return@collect
+            val luma = FrameConversion.lumaOf(frame) ?: return@collect
+            if (!loggedFrameLayout) {
+              loggedFrameLayout = true
+              Log.i(TAG, "Raw frame ${frame.width}x${frame.height}, buffer ${frame.buffer.capacity()} bytes")
+            }
+            _frames.tryEmit(luma)
+          }
+        }
+  }
+
+  private fun publishPhase() {
+    if (_session.value.phase == SessionPhase.STOPPED && activeSession == null) return
+    val phase =
+        when (sessionState) {
+          DeviceSessionState.IDLE,
+          DeviceSessionState.STARTING -> SessionPhase.CONNECTING
+          DeviceSessionState.STARTED ->
+              when (streamState) {
+                StreamState.STREAMING -> SessionPhase.STREAMING
+                StreamState.PAUSED -> SessionPhase.PAUSED
+                else -> SessionPhase.CONNECTING
+              }
+          DeviceSessionState.PAUSED -> SessionPhase.PAUSED
+          DeviceSessionState.STOPPING -> SessionPhase.STOPPING
+          DeviceSessionState.STOPPED -> return
+        }
+    if (_session.value.phase != phase) _session.value = GlassesSessionStatus(phase)
+  }
+
+  private fun onSessionStopped(session: DeviceSession) {
+    if (activeSession !== session) return
+    scope.launch {
+      val reason = stopReason()
+      Log.i(TAG, "Session stopped: $reason")
+      sessionJobs.forEach { it.cancel() }
+      sessionJobs.clear()
+      camera = null
+      activeSession = null
+      _session.value = GlassesSessionStatus(SessionPhase.STOPPED, reason)
+    }
+  }
+
+  /**
+   * Works out why the session ended. The SDK only reports STOPPED; the cause comes from what
+   * happened just before it: our own stop() call, the last stream error, or the link dropping.
+   */
+  private suspend fun stopReason(): StopReason {
+    if (stopRequested) return StopReason.REQUESTED
+    when (lastStreamError) {
+      StreamError.HINGE_CLOSED -> return StopReason.HINGE_CLOSED
+      StreamError.THERMAL_HOT -> return StopReason.THERMAL
+      StreamError.BATTERY_LOW,
+      StreamError.PEAK_POWER_LIMIT -> return StopReason.BATTERY
+      else -> Unit
+    }
+    // Link state can land a moment after the session stops; give it a short window.
+    val linkDropped =
+        withTimeoutOrNull(LINK_SETTLE_MS) {
+          _availability.first { it !is DeviceAvailability.Connected }
+        } != null
+    return if (linkDropped) StopReason.DEVICE_LOST else StopReason.ENDED_ON_GLASSES
+  }
+
+  private fun RegistrationState.toStatus(): RegistrationStatus =
+      when (this) {
+        RegistrationState.REGISTERED -> RegistrationStatus.REGISTERED
+        RegistrationState.REGISTERING -> RegistrationStatus.REGISTERING
+        RegistrationState.UNREGISTERING -> RegistrationStatus.UNREGISTERING
+        RegistrationState.AVAILABLE -> RegistrationStatus.AVAILABLE
+        else -> RegistrationStatus.UNAVAILABLE
+      }
+
+  private companion object {
+    const val TAG = "FieldCapture:Glasses"
+    const val PHOTO_TIMEOUT_MS = 10_000L
+    const val LINK_SETTLE_MS = 1_500L
+    val BUSY_PHASES = setOf(SessionPhase.CONNECTING, SessionPhase.STREAMING, SessionPhase.PAUSED, SessionPhase.STOPPING)
+  }
+}
+
+class GlassesException(message: String) : Exception(message)

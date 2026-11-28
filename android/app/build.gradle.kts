@@ -1,0 +1,71 @@
+import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.android)
+  alias(libs.plugins.compose.compiler)
+}
+
+val localProperties =
+    Properties().apply {
+      rootDir.resolve("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+
+android {
+  namespace = "com.fieldcapture.app"
+  compileSdk = 36
+
+  buildFeatures {
+    buildConfig = true
+    compose = true
+  }
+
+  defaultConfig {
+    applicationId = "com.fieldcapture.app"
+    minSdk = 31 // Android 12: on-device SpeechRecognizer; matches Meta's DAT samples
+    targetSdk = 36
+    versionCode = 1
+    versionName = "0.1.0"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // DAT registration. "0"/"0" is Developer Mode (real glasses with Developer Mode on in the
+    // Meta AI app). Mock Device Kit ignores both. Production IDs come from Wearables Developer
+    // Center and belong in local.properties, never in git.
+    manifestPlaceholders["mwdat_application_id"] =
+        localProperties.getProperty("mwdat_application_id", "0")
+    manifestPlaceholders["mwdat_client_token"] =
+        localProperties.getProperty("mwdat_client_token", "0")
+
+    // true: drive Mock Device Kit glasses (phone camera as the glasses feed).
+    buildConfigField(
+        "boolean",
+        "USE_MOCK_GLASSES",
+        localProperties.getProperty("use_mock_glasses", "true"),
+    )
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+  packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+}
+
+kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
+
+dependencies {
+  implementation(project(":glasses"))
+  implementation(libs.kotlinx.coroutines.android)
+  implementation(libs.androidx.activity.compose)
+  implementation(platform(libs.androidx.compose.bom))
+  implementation(libs.androidx.material3)
+  implementation(libs.androidx.material.icons.extended)
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+  testImplementation(libs.junit)
+  androidTestImplementation(libs.androidx.test.ext.junit)
+  androidTestImplementation(libs.androidx.test.runner)
+  androidTestImplementation(libs.androidx.test.rules)
+}
