@@ -1,0 +1,73 @@
+# Draft estimate line-item catalogue (FieldCapture's own codes, not a commercial price list).
+# Quantities produced from photos are visual estimates and always marked approximate.
+# waste: fraction added to the visible affected area (cut-back to sound material, sheet layout).
+# min: minimum billable quantity. allowance: default quantity when no size can be estimated.
+version: "2026.11-1"
+items:
+  - code: WTR-INSP
+    description: Water damage inspection and documentation
+    unit: EA
+  - code: MOIST-MAP
+    description: Moisture mapping with meter, per affected room
+    unit: EA
+  - code: DRY-RR
+    description: Remove and replace drywall (hang, tape, finish), walls
+    unit: SF
+    waste: 0.25
+    min: 8
+  - code: CEIL-RR
+    description: Remove and replace drywall, ceiling
+    unit: SF
+    waste: 0.25
+    min: 16
+  - code: DRY-PATCH
+    description: Drywall patch, small area (under 4 SF)
+    unit: EA
+  - code: STAIN-SEAL
+    description: Stain-blocking primer, spot application
+    unit: SF
+    waste: 0.2
+    min: 4
+  - code: PAINT
+    description: Paint affected wall or ceiling (two coats, to nearest break)
+    unit: SF
+    waste: 0.5
+    min: 32
+  - code: ANTI-MIC
+    description: Apply antimicrobial treatment
+    unit: SF
+    waste: 0.3
+    min: 10
+  - code: INS-REM
+    description: Remove wet insulation
+    unit: SF
+    waste: 0.25
+    min: 8
+  - code: INS-INST
+    description: Install replacement insulation
+    unit: SF
+    waste: 0.25
+    min: 8
+  - code: BASE-RR
+    description: Remove and replace baseboard
+    unit: LF
+    waste: 0.1
+    min: 4
+  - code: SUBFL-REP
+    description: Subfloor repair (cut out and replace soft section)
+    unit: SF
+    waste: 0.25
+    min: 8
+    allowance: 16
+  - code: FLR-REM
+    description: Remove damaged floor covering
+    unit: SF
+    waste: 0.25
+    min: 10
+  - code: DEHU
+    description: Dehumidifier and air mover setup, per day
+    unit: DAY
+    allowance: 3
+  - code: DEBRIS
+    description: Debris removal and haul-off
+    unit: EA

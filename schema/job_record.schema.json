@@ -1,0 +1,1126 @@
+{
+  "$defs": {
+    "CaptureRecord": {
+      "properties": {
+        "capture_id": {
+          "title": "Capture Id",
+          "type": "string"
+        },
+        "walkthrough_id": {
+          "title": "Walkthrough Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "NAMEPLATE",
+            "DAMAGE",
+            "NOTE"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "captured_at": {
+          "title": "Captured At",
+          "type": "string"
+        },
+        "transcript": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Transcript"
+        },
+        "asr_confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asr Confidence"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QualityInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "superseded_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Superseded By"
+        },
+        "processing": {
+          "$ref": "#/$defs/ProcessingInfo"
+        }
+      },
+      "required": [
+        "capture_id",
+        "walkthrough_id",
+        "type",
+        "captured_at",
+        "transcript",
+        "asr_confidence",
+        "evidence",
+        "quality",
+        "superseded_by",
+        "processing"
+      ],
+      "title": "CaptureRecord",
+      "type": "object"
+    },
+    "DeviceInfo": {
+      "properties": {
+        "glasses_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Glasses Model"
+        },
+        "is_mock": {
+          "default": true,
+          "title": "Is Mock",
+          "type": "boolean"
+        },
+        "dat_sdk_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dat Sdk Version"
+        },
+        "phone_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phone Model"
+        },
+        "os_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Os Version"
+        },
+        "app_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App Version"
+        }
+      },
+      "title": "DeviceInfo",
+      "type": "object"
+    },
+    "Disconnect": {
+      "properties": {
+        "lost_at": {
+          "title": "Lost At",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "restored_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Restored At"
+        },
+        "reconnect_attempts": {
+          "default": 0,
+          "title": "Reconnect Attempts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lost_at",
+        "reason",
+        "restored_at"
+      ],
+      "title": "Disconnect",
+      "type": "object"
+    },
+    "Estimate": {
+      "properties": {
+        "catalogue_version": {
+          "title": "Catalogue Version",
+          "type": "string"
+        },
+        "line_items": {
+          "items": {
+            "$ref": "#/$defs/LineItem"
+          },
+          "title": "Line Items",
+          "type": "array"
+        },
+        "disclaimer": {
+          "title": "Disclaimer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "catalogue_version",
+        "line_items",
+        "disclaimer"
+      ],
+      "title": "Estimate",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "properties": {
+        "uri": {
+          "description": "Server-relative path of the stored JPEG.",
+          "title": "Uri",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "GLASSES_PHOTO (Stream.capturePhoto) or PHONE_FALLBACK.",
+          "title": "Source"
+        }
+      },
+      "required": [
+        "uri",
+        "sha256"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "JournalEventIn": {
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "integer"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "at",
+        "type"
+      ],
+      "title": "JournalEventIn",
+      "type": "object"
+    },
+    "LineItem": {
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "quantity": {
+          "title": "Quantity",
+          "type": "number"
+        },
+        "quantity_basis": {
+          "description": "How the quantity was obtained. Never 'measured': no tape measure was involved.",
+          "enum": [
+            "visual_estimate",
+            "allowance",
+            "count"
+          ],
+          "title": "Quantity Basis",
+          "type": "string"
+        },
+        "approximate": {
+          "const": true,
+          "default": true,
+          "title": "Approximate",
+          "type": "boolean"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "source_observation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Observation Ids",
+          "type": "array"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "description",
+        "unit",
+        "quantity",
+        "quantity_basis",
+        "confidence",
+        "source_observation_ids",
+        "rationale"
+      ],
+      "title": "LineItem",
+      "type": "object"
+    },
+    "Metrics": {
+      "properties": {
+        "captures": {
+          "title": "Captures",
+          "type": "integer"
+        },
+        "photos": {
+          "title": "Photos",
+          "type": "integer"
+        },
+        "notes": {
+          "title": "Notes",
+          "type": "integer"
+        },
+        "retake_suggested": {
+          "title": "Retake Suggested",
+          "type": "integer"
+        },
+        "extraction_cost_usd": {
+          "title": "Extraction Cost Usd",
+          "type": "number"
+        },
+        "input_tokens": {
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "avg_extraction_latency_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avg Extraction Latency Ms"
+        },
+        "capture_to_record_ms_p50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Phone capture time to extraction finished, median.",
+          "title": "Capture To Record Ms P50"
+        },
+        "upload_received_lag_ms_p50": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Phone capture time to server receipt, median (includes offline time).",
+          "title": "Upload Received Lag Ms P50"
+        }
+      },
+      "required": [
+        "captures",
+        "photos",
+        "notes",
+        "retake_suggested",
+        "extraction_cost_usd",
+        "input_tokens",
+        "output_tokens",
+        "avg_extraction_latency_ms",
+        "capture_to_record_ms_p50",
+        "upload_received_lag_ms_p50"
+      ],
+      "title": "Metrics",
+      "type": "object"
+    },
+    "Pause": {
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "resumed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resumed At"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "By"
+        }
+      },
+      "required": [
+        "at",
+        "resumed_at",
+        "by"
+      ],
+      "title": "Pause",
+      "type": "object"
+    },
+    "ProcessingInfo": {
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "processing",
+            "done",
+            "failed",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        },
+        "input_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Tokens"
+        },
+        "output_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Tokens"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "ProcessingInfo",
+      "type": "object"
+    },
+    "QualityInfo": {
+      "properties": {
+        "verdict": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verdict"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "sharpness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sharpness"
+        },
+        "mean_luma": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Luma"
+        },
+        "dark_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dark Fraction"
+        },
+        "glare_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Glare Fraction"
+        },
+        "attempts": {
+          "default": 1,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "retake_count": {
+          "default": 0,
+          "title": "Retake Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "verdict"
+      ],
+      "title": "QualityInfo",
+      "type": "object"
+    },
+    "SessionInfo": {
+      "properties": {
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "started_at": {
+          "title": "Started At",
+          "type": "string"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "phase": {
+          "title": "Phase",
+          "type": "string"
+        },
+        "pauses": {
+          "items": {
+            "$ref": "#/$defs/Pause"
+          },
+          "title": "Pauses",
+          "type": "array"
+        },
+        "disconnects": {
+          "items": {
+            "$ref": "#/$defs/Disconnect"
+          },
+          "title": "Disconnects",
+          "type": "array"
+        },
+        "journal": {
+          "items": {
+            "$ref": "#/$defs/JournalEventIn"
+          },
+          "title": "Journal",
+          "type": "array"
+        }
+      },
+      "required": [
+        "session_id",
+        "started_at",
+        "ended_at",
+        "phase",
+        "pauses",
+        "disconnects",
+        "journal"
+      ],
+      "title": "SessionInfo",
+      "type": "object"
+    },
+    "ExtractedField": {
+      "properties": {
+        "value": {
+          "description": "The value, or null when not determinable.",
+          "title": "Value"
+        },
+        "confidence": {
+          "description": "Calibrated confidence after validation rules.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "model_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Raw confidence reported by the model.",
+          "title": "Model Confidence"
+        },
+        "status": {
+          "enum": [
+            "extracted",
+            "illegible",
+            "not_visible",
+            "inferred",
+            "from_voice",
+            "derived"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "vision_llm",
+            "text_llm",
+            "voice_command",
+            "serial_decode",
+            "rule",
+            "context"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        },
+        "flags": {
+          "description": "Validation findings that lowered confidence.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value",
+        "confidence",
+        "status",
+        "source"
+      ],
+      "title": "ExtractedField",
+      "type": "object"
+    },
+    "NameplateObservation": {
+      "properties": {
+        "observation_id": {
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "capture_id": {
+          "title": "Capture Id",
+          "type": "string"
+        },
+        "room": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "appliance_type": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "manufacturer": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "model_number": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "serial_number": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "manufacture_date": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "image_issues": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Image Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "observation_id",
+        "capture_id",
+        "room",
+        "appliance_type",
+        "manufacturer",
+        "model_number",
+        "serial_number",
+        "manufacture_date"
+      ],
+      "title": "NameplateObservation",
+      "type": "object"
+    },
+    "DamageObservation": {
+      "properties": {
+        "observation_id": {
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "capture_id": {
+          "title": "Capture Id",
+          "type": "string"
+        },
+        "room": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "surface": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "damage_type": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "surface_material": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "width_ft": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "height_ft": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "area_sqft": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "severity": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "size_method": {
+          "const": "visual_reference_estimate",
+          "default": "visual_reference_estimate",
+          "title": "Size Method",
+          "type": "string"
+        },
+        "reference_object": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reference Object"
+        },
+        "image_issues": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Image Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "observation_id",
+        "capture_id",
+        "room",
+        "surface",
+        "damage_type",
+        "surface_material",
+        "width_ft",
+        "height_ft",
+        "area_sqft",
+        "severity",
+        "description",
+        "reference_object"
+      ],
+      "title": "DamageObservation",
+      "type": "object"
+    },
+    "NoteObservation": {
+      "properties": {
+        "observation_id": {
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "capture_id": {
+          "title": "Capture Id",
+          "type": "string"
+        },
+        "original_text": {
+          "title": "Original Text",
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "category": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "room": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "surface": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "damage_type": {
+          "$ref": "#/$defs/ExtractedField"
+        },
+        "measurement": {
+          "$ref": "#/$defs/ExtractedField"
+        }
+      },
+      "required": [
+        "observation_id",
+        "capture_id",
+        "original_text",
+        "observation",
+        "category",
+        "room",
+        "surface",
+        "damage_type",
+        "measurement"
+      ],
+      "title": "NoteObservation",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "session_id": {
+      "description": "The (latest) walk-through session of this job.",
+      "title": "Session Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "completed_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Completed At"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "processing_status": {
+      "enum": [
+        "capturing",
+        "extracting",
+        "complete",
+        "partial",
+        "failed"
+      ],
+      "title": "Processing Status",
+      "type": "string"
+    },
+    "device": {
+      "$ref": "#/$defs/DeviceInfo"
+    },
+    "sessions": {
+      "items": {
+        "$ref": "#/$defs/SessionInfo"
+      },
+      "title": "Sessions",
+      "type": "array"
+    },
+    "captures": {
+      "items": {
+        "$ref": "#/$defs/CaptureRecord"
+      },
+      "title": "Captures",
+      "type": "array"
+    },
+    "observations": {
+      "type": "object",
+      "properties": {
+        "nameplates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NameplateObservation"
+          }
+        },
+        "damages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DamageObservation"
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NoteObservation"
+          }
+        }
+      },
+      "required": [
+        "nameplates",
+        "damages",
+        "notes"
+      ],
+      "additionalProperties": false
+    },
+    "estimate": {
+      "$ref": "#/$defs/Estimate"
+    },
+    "metrics": {
+      "$ref": "#/$defs/Metrics"
+    }
+  },
+  "required": [
+    "job_id",
+    "session_id",
+    "title",
+    "created_at",
+    "completed_at",
+    "generated_at",
+    "processing_status",
+    "device",
+    "sessions",
+    "captures",
+    "observations",
+    "estimate",
+    "metrics"
+  ],
+  "title": "JobRecord",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fieldcapture.example/schema/job_record.schema.json"
+}
