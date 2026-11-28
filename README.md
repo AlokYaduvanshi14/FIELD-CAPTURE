@@ -9,7 +9,8 @@ An Android app on Meta's Wearables Device Access Toolkit (DAT) 1.1.0. It turns a
 |---|---|
 | 2 Project setup, DAT + Mock Device Kit, first frames | ✅ verified on device |
 | 3 Session lifecycle, disconnect recovery, journal, foreground service | ✅ 21 unit + 8 on-device tests |
-| 4–10 | not started |
+| 4 Voice commands (parser, policy, continuous speech, captures saved locally) | ✅ 39 unit + 10 on-device tests |
+| 5–10 | not started |
 
 ## Repository layout
 ```

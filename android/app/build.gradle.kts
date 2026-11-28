@@ -33,10 +33,11 @@ android {
     // DAT registration. "0"/"0" is Developer Mode (real glasses with Developer Mode on in the
     // Meta AI app). Mock Device Kit ignores both. Production IDs come from Wearables Developer
     // Center and belong in local.properties, never in git.
-    manifestPlaceholders["mwdat_application_id"] =
-        localProperties.getProperty("mwdat_application_id", "0")
-    manifestPlaceholders["mwdat_client_token"] =
-        localProperties.getProperty("mwdat_client_token", "0")
+    // Open issue (docs/sdk_findings.md): DAT logs "Failed to read metadata from manifest" for the
+    // Developer Mode value "0", both as a literal (stored as an Integer in the meta-data Bundle)
+    // and as this string resource. Mock Device Kit is unaffected; verify on real glasses.
+    resValue("string", "mwdat_application_id", localProperties.getProperty("mwdat_application_id", "0"))
+    resValue("string", "mwdat_client_token", localProperties.getProperty("mwdat_client_token", "0"))
 
     // true: drive Mock Device Kit glasses (phone camera as the glasses feed).
     buildConfigField(

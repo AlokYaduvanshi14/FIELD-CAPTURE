@@ -20,6 +20,18 @@ Each entry gives the decision, why it was made, and what would change it.
 - **The foreground service** keeps timers and (from Phase 4) the microphone alive with the screen off. Its notification has Pause, Resume and End.
 - **The journal is append-only** (Room `session_events`). Pauses and disconnects in the job record are derived from it, never from in-memory state.
 
+## Voice (Phase 4)
+- **The parser doesn't depend on the speech engine** (`:core` `CommandParser`, about 80 tested phrasings). Commands must *start* the utterance, so conversation isn't mistaken for a command. Trade synonyms ("data plate") and common mishearings are accepted. Room and surface can come in any order.
+- **A bare "stop" does nothing.** Ending needs "end walk-through". Ending a job by accident is costly; saying one extra word isn't.
+- **Policy by state** (`CommandPolicy`):
+  - Notes are accepted whenever the walk-through is open and not paused, even while the glasses reconnect.
+  - **Photos are refused, never queued, without the camera**: a delayed photo would show the wrong thing.
+  - When paused, only "resume" and "end" are accepted.
+  - A capture with no room inherits the previous room, marked `room_inferred`.
+- **The mic mutes while the app speaks**, so it can't obey its own prompts ("say resume to continue"). A tone acknowledges a capture command instantly, and the spoken confirmation follows once the file is saved.
+- **The mic listens only when the app is on screen or a walk-through is open.** Unrecognised speech is counted, never stored. Recognised commands go into `voice_events` with their n-best alternatives, so command accuracy can be measured.
+- **Evidence is written with temp-file + fsync + rename** before its database row exists. The capture ID is generated on the phone and is the upload idempotency key. A retake keeps the old photo and marks it `superseded_by`.
+
 ## Assumptions
 - One technician, one job, one pair of glasses per session.
 - The back office runs on a laptop on the same Wi-Fi as the phone, or behind an HTTPS tunnel.

@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fieldcapture.app.AppContainer
+import com.fieldcapture.app.data.CaptureEntity
 import com.fieldcapture.app.data.SessionEventEntity
+import com.fieldcapture.app.voice.Heard
+import com.fieldcapture.core.voice.ListenStatus
 import com.fieldcapture.app.data.WalkthroughSummary
 import com.fieldcapture.app.session.WalkthroughController
 import com.fieldcapture.core.glasses.DeviceAvailability
@@ -28,6 +31,17 @@ class SessionViewModel(container: AppContainer) : ViewModel() {
   private val controller = container.walkthrough
   private val dao = container.database.sessionDao()
   private val glasses = container.glasses
+  private val captureDao = container.database.captureDao()
+
+  val listenStatus: StateFlow<ListenStatus> = container.speech.status
+  val speechStats = container.speech.stats
+  val lastHeard: StateFlow<Heard?> = container.voice.lastHeard
+  val captureBusy: StateFlow<Boolean> = container.captures.busy
+
+  val captures: StateFlow<List<CaptureEntity>> =
+      controller.ids
+          .flatMapLatest { ids -> if (ids == null) flowOf(emptyList()) else captureDao.forWalkthrough(ids.walkthroughId) }
+          .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val walk: StateFlow<WalkState> = controller.state
   val ids: StateFlow<WalkthroughController.Ids?> = controller.ids

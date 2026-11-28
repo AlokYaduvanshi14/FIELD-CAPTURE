@@ -7,14 +7,24 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Mock Device Kit only: the phone camera stands in for the glasses camera. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Voice commands: phone microphone (Mock Device Kit has no audio path). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Foreground service: keeps an open walk-through alive with the screen off. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- Let SpeechRecognizer bind to the system recognition service (package visibility). -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:name=".FieldCaptureApp"
@@ -26,10 +36,10 @@
         <!-- Meta Wearables Device Access Toolkit registration ("0" = Developer Mode). -->
         <meta-data
             android:name="com.meta.wearable.mwdat.APPLICATION_ID"
-            android:value="${mwdat_application_id}" />
+            android:value="@string/mwdat_application_id" />
         <meta-data
             android:name="com.meta.wearable.mwdat.CLIENT_TOKEN"
-            android:value="${mwdat_client_token}" />
+            android:value="@string/mwdat_client_token" />
 
         <activity
             android:name=".MainActivity"
@@ -51,6 +61,6 @@
         <service
             android:name=".session.WalkthroughService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice|camera" />
+            android:foregroundServiceType="connectedDevice|camera|microphone" />
     </application>
 </manifest>

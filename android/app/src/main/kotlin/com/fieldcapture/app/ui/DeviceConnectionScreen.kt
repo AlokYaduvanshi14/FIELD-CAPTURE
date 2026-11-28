@@ -24,6 +24,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -85,6 +88,20 @@ fun DeviceConnectionScreen(
       state.mock.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     } else {
       OutlinedButton(onClick = onRegister) { Text("Connect via Meta AI app") }
+    }
+
+    Text("Type a voice command", style = MaterialTheme.typography.titleMedium)
+    var typed by rememberSaveable { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      androidx.compose.material3.OutlinedTextField(
+          value = typed,
+          onValueChange = { typed = it },
+          modifier = Modifier.weight(1f),
+          singleLine = true,
+          placeholder = { Text("capture damage kitchen north wall") },
+      )
+      Spacer(Modifier.width(8.dp))
+      Button(onClick = { viewModel.typeCommand(typed); typed = "" }, enabled = typed.isNotBlank()) { Text("Send") }
     }
 
     Text("Camera check", style = MaterialTheme.typography.titleMedium)

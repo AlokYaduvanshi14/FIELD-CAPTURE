@@ -58,4 +58,11 @@ Device: Redmi 10 (220333QBI), Android 13 / API 33, DAT 1.1.0, Mock Device Kit. R
 - **`resume()` before the PAUSED confirmation is dropped without an error.** Any voice "pause … resume" sequence has to wait for the confirmation or re-issue the call. The state machine re-issues it.
 - **Tap-and-hold costs 1.5 s to classify**, because "nothing else happened" can only be inferred by waiting out the settle window. That's acceptable, since it means the wearer deliberately stopped.
 
+### Phase 4: voice
+- **Audio path:** voice uses the phone microphone and Android `SpeechRecognizer`. MDK can't inject audio, the glasses mic reaches phones over Bluetooth HFP (outside DAT), and DAT's audio streaming and on-glasses ASR (`mwdat-speech`) are experimental and can't be published.
+- **Redmi 10 / Android 13:** `isOnDeviceRecognitionAvailable()` returns true, but the first session fails with `LANGUAGE_UNAVAILABLE`, because no offline en-US model is installed. The app falls back to the default (network) recognizer and shows a hint. **In an attic with no signal, voice commands only work once offline English is installed.** That's a real field risk, and it goes in the memo.
+- **`SpeechRecognizer.triggerModelDownload()` crashes the process** with an NPE inside the framework's Handler when it's called after `LANGUAGE_UNAVAILABLE`, even if the recognizer is kept alive. It can't be caught, so it was removed.
+- **Command → saved evidence (MDK, file feed):** a capture photo was saved 71–131 ms after the command (`VoiceCaptureTest`, 2026-11-28). Speech recognition latency isn't included here; it gets measured in the manual run.
+- **Open issue:** DAT logs `Failed to read metadata from manifest: com.meta.wearable.mwdat.APPLICATION_ID` with the Developer Mode value `0`, whether it's given as a literal (stored as an Integer in the meta-data Bundle) or as a string resource. MDK registration works regardless. This needs checking on real glasses.
+
 **Tooling finding (Xiaomi/MIUI):** `adb install` fails with `INSTALL_FAILED_USER_RESTRICTED` even with "Install via USB" on, so APKs are pushed and installed by hand. `am instrument` and `pm grant` still work over adb.

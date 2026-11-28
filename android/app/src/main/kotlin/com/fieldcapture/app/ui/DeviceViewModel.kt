@@ -103,6 +103,9 @@ class DeviceViewModel(private val container: AppContainer) : ViewModel() {
 
   fun mock(): MockGlassesController = container.mockGlasses
 
+  /** Same path as speech, minus the microphone: parser, policy, capture. */
+  fun typeCommand(text: String) = container.typedCommands.say(text)
+
   fun capturePhoto() {
     if (local.value.isCapturing) return
     local.update { it.copy(isCapturing = true) }

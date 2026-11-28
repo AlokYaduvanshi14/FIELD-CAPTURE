@@ -2,7 +2,17 @@ package com.fieldcapture.app
 
 import android.app.Application
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import com.fieldcapture.app.capture.CaptureCoordinator
+import com.fieldcapture.app.capture.EvidenceStore
 import com.fieldcapture.app.data.FieldCaptureDatabase
+import com.fieldcapture.app.voice.AndroidSpeechSource
+import com.fieldcapture.app.voice.InjectedSpeechSource
+import com.fieldcapture.app.voice.VoiceRouter
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import com.fieldcapture.app.session.TtsAnnouncer
 import com.fieldcapture.app.session.WalkthroughController
 import com.fieldcapture.app.session.WalkthroughService
@@ -45,6 +55,36 @@ class AppContainer(private val context: Context) {
     WalkthroughController(appScope, glasses, database.sessionDao(), announcer)
   }
 
+  val evidence: EvidenceStore by lazy { EvidenceStore(File(context.filesDir, "evidence")) }
+
+  val captures: CaptureCoordinator by lazy {
+    CaptureCoordinator(glasses, walkthrough, database.captureDao(), evidence, announcer)
+  }
+
+  /** Phone microphone. See AndroidSpeechSource for why not the glasses mic. */
+  val speech: AndroidSpeechSource by lazy { AndroidSpeechSource(context, appScope) }
+
+  /** Typed commands from the debug panel; also used by instrumented tests. */
+  val typedCommands = InjectedSpeechSource()
+
+  val voice: VoiceRouter by lazy {
+    VoiceRouter(
+        appScope,
+        listOf(speech, typedCommands),
+        walkthrough,
+        captures,
+        database.captureDao(),
+        announcer,
+        canStartWalkthrough = { glasses.isCameraPermitted() },
+    )
+  }
+
+  /** True while an activity of ours is visible. */
+  val inForeground = MutableStateFlow(false)
+
+  fun hasMicPermission(): Boolean =
+      context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
   private var platformReady = false
 
   /** Call once the Bluetooth/camera permissions are granted. Idempotent. */
@@ -60,6 +100,22 @@ class AppContainer(private val context: Context) {
       }
     }
     appScope.launch { walkthrough.restoreUnfinished() }
+    startVoice()
+  }
+
+  /**
+   * Listen while the app is on screen (so "start walk-through" works hands-free) or while a
+   * walk-through is open (the foreground service keeps the mic allowed). Never otherwise: nobody
+   * should have an always-on microphone in their pocket after the job is done.
+   */
+  private fun startVoice() {
+    voice // create the router so it subscribes to the speech sources
+    appScope.launch {
+      combine(inForeground, walkthrough.state) { visible, walk -> visible || walk.isOpen }
+          .distinctUntilChanged()
+          .collect { listen -> if (listen && hasMicPermission()) speech.start() else speech.stop() }
+    }
+    appScope.launch { announcer.speaking.collect { speech.setMuted(it) } }
   }
 }
 

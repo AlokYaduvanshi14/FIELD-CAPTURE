@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
   // camera in as the glasses camera; notifications for the walk-through's ongoing notification.
   private val androidPermissions =
       registerForActivityResult(RequestMultiplePermissions()) { results ->
-        val denied = results.filterValues { !it }.keys - Manifest.permission.POST_NOTIFICATIONS
+        val optional = setOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO)
+        val denied = results.filterValues { !it }.keys - optional
         if (denied.isEmpty()) container.initializeGlassesPlatform()
         else deviceViewModel.addLog("permissions denied: ${denied.joinToString()}")
       }
@@ -118,11 +119,18 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onStop() {
+    container.inForeground.value = false
+    super.onStop()
+  }
+
   override fun onStart() {
     super.onStart()
+    container.inForeground.value = true
     androidPermissions.launch(
         DatPlatform.requiredAndroidPermissions +
             Manifest.permission.CAMERA +
+            Manifest.permission.RECORD_AUDIO +
             Manifest.permission.POST_NOTIFICATIONS,
     )
   }

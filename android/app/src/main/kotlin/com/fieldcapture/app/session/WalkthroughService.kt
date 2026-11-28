@@ -73,6 +73,9 @@ class WalkthroughService : Service() {
     var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
     // Mock Device Kit reads the phone camera inside our process.
     if (appContainer.useMockGlasses) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+    // Voice commands keep working with the screen off. Only declared when granted, or
+    // startForeground throws.
+    if (appContainer.hasMicPermission()) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
     return types
   }
 

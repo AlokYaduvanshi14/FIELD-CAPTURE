@@ -107,7 +107,7 @@ class WalkthroughRecoveryTest {
 
     val types = journal(walkthroughId)
     assertTrue("journal: $types", types.containsAll(listOf("WALK_STARTED", "GLASSES_CONNECTED", "DEVICE_LOST", "RECONNECTED")))
-    assertTrue("spoken: $spoken", Messages.RECONNECTED in spoken)
+    awaitSpoken(Messages.RECONNECTED)
   }
 
   @Test
@@ -117,7 +117,7 @@ class WalkthroughRecoveryTest {
     awaitPhase(WalkPhase.RECONNECTING, 20_000)
     // DAT gives no HINGE_CLOSED stream error for a fold; we classify it from the hinge state.
     assertEquals(com.fieldcapture.core.glasses.StopReason.HINGE_CLOSED, controller.state.value.lastDropReason)
-    assertTrue("spoken: $spoken", Messages.drop(com.fieldcapture.core.glasses.StopReason.HINGE_CLOSED) in spoken)
+    awaitSpoken(Messages.drop(com.fieldcapture.core.glasses.StopReason.HINGE_CLOSED))
     withContext(Dispatchers.Main) {
       mock.unfold()
       mock.don()
@@ -177,6 +177,15 @@ class WalkthroughRecoveryTest {
       withTimeout(timeoutMs) { controller.state.first { it.phase == phase } }
     } catch (e: Exception) {
       throw AssertionError("Expected $phase, still ${controller.state.value} after ${timeoutMs}ms", e)
+    }
+  }
+
+  // Effects (like announcements) run just after the state changes, so wait rather than assert.
+  private suspend fun awaitSpoken(message: String) {
+    try {
+      withTimeout(5_000) { while (message !in spoken) delay(50) }
+    } catch (e: Exception) {
+      throw AssertionError("Never said \"$message\"; spoken=$spoken", e)
     }
   }
 
