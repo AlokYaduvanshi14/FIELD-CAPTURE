@@ -7,6 +7,18 @@ import android.content.pm.PackageManager
 import com.fieldcapture.app.capture.CaptureCoordinator
 import com.fieldcapture.app.capture.EvidenceStore
 import com.fieldcapture.app.data.FieldCaptureDatabase
+import android.os.Build
+import com.fieldcapture.app.sync.BackendClient
+import com.fieldcapture.app.sync.DeviceInfoPayload
+import com.fieldcapture.app.sync.NetworkMonitor
+import com.fieldcapture.app.sync.SyncEngine
+import com.fieldcapture.app.sync.SyncScheduler
+import com.fieldcapture.app.sync.SyncSettings
+import com.fieldcapture.core.glasses.DeviceAvailability
+import com.fieldcapture.core.quality.QualityThresholds
+import com.fieldcapture.core.quality.ThresholdsJson
+import com.fieldcapture.core.session.WalkPhase
+import com.fieldcapture.app.session.WalkthroughListener
 import com.fieldcapture.app.voice.AndroidSpeechSource
 import com.fieldcapture.app.voice.InjectedSpeechSource
 import com.fieldcapture.app.voice.VoiceRouter
@@ -51,14 +63,67 @@ class AppContainer(private val context: Context) {
 
   val announcer: TtsAnnouncer by lazy { TtsAnnouncer(context) }
 
-  val walkthrough: WalkthroughController by lazy {
-    WalkthroughController(appScope, glasses, database.sessionDao(), announcer)
+  val syncSettings: SyncSettings by lazy { SyncSettings(context) }
+
+  val backend: BackendClient by lazy { BackendClient({ syncSettings.baseUrl }, { syncSettings.token }) }
+
+  val syncScheduler: SyncScheduler by lazy { SyncScheduler(context) }
+
+  val network: NetworkMonitor by lazy { NetworkMonitor(context) }
+
+  val sync: SyncEngine by lazy {
+    SyncEngine(database, backend, File(context.filesDir, "records"), ::deviceInfo).also { it.kicker = syncScheduler }
   }
+
+  /** Fitted thresholds shipped in the APK (config/quality_thresholds.json); defaults if absent. */
+  val qualityThresholds: QualityThresholds by lazy {
+    try {
+      context.assets.open("quality_thresholds.json").bufferedReader().use { ThresholdsJson.parse(it.readText()) }
+    } catch (e: java.io.IOException) {
+      QualityThresholds()
+    }
+  }
+
+  val walkthrough: WalkthroughController by lazy {
+    WalkthroughController(
+        appScope,
+        glasses,
+        database.sessionDao(),
+        announcer,
+        listener =
+            WalkthroughListener { jobId, phase ->
+              if (phase == WalkPhase.STOPPED) sync.onWalkthroughEnded(jobId) else sync.onJobChanged(jobId)
+            },
+    )
+  }
+
+  fun deviceInfo(): DeviceInfoPayload =
+      DeviceInfoPayload(
+          glassesModel =
+              when (val a = glasses.availability.value) {
+                is DeviceAvailability.Connected -> a.name
+                is DeviceAvailability.Disconnected -> a.name
+                DeviceAvailability.NoDevice -> null
+              } + if (useMockGlasses) " (Mock Device Kit)" else "",
+          isMock = useMockGlasses,
+          datSdkVersion = "1.1.0",
+          phoneModel = "${Build.MANUFACTURER} ${Build.MODEL}",
+          osVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+          appVersion = BuildConfig.VERSION_NAME,
+      )
 
   val evidence: EvidenceStore by lazy { EvidenceStore(File(context.filesDir, "evidence")) }
 
   val captures: CaptureCoordinator by lazy {
-    CaptureCoordinator(glasses, walkthrough, database.captureDao(), evidence, announcer)
+    CaptureCoordinator(
+        glasses,
+        walkthrough,
+        database.captureDao(),
+        evidence,
+        announcer,
+        thresholds = { qualityThresholds },
+        onSaved = { capture, superseded -> sync.onCaptureSaved(capture, superseded) },
+    )
   }
 
   /** Phone microphone. See AndroidSpeechSource for why not the glasses mic. */
@@ -101,6 +166,8 @@ class AppContainer(private val context: Context) {
     }
     appScope.launch { walkthrough.restoreUnfinished() }
     startVoice()
+    network // start monitoring
+    syncScheduler.kick() // anything left from a previous run (or a previous day offline)
   }
 
   /**

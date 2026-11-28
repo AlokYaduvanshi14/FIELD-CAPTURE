@@ -28,7 +28,13 @@ import java.util.Locale
 
 /** Job dashboard: start a walk-through, get back to an open one, see recent ones. */
 @Composable
-fun HomeScreen(viewModel: SessionViewModel, onStartWalkthrough: () -> Unit, onOpenSession: () -> Unit) {
+fun HomeScreen(
+    viewModel: SessionViewModel,
+    onStartWalkthrough: () -> Unit,
+    onOpenSession: () -> Unit,
+    onOpenJob: (String) -> Unit,
+    syncStatus: @Composable () -> Unit,
+) {
   val walk by viewModel.walk.collectAsStateWithLifecycle()
   val availability by viewModel.availability.collectAsStateWithLifecycle()
   val recent by viewModel.recent.collectAsStateWithLifecycle()
@@ -47,6 +53,7 @@ fun HomeScreen(viewModel: SessionViewModel, onStartWalkthrough: () -> Unit, onOp
           },
           style = MaterialTheme.typography.bodyMedium,
       )
+      syncStatus()
     }
     item {
       if (walk.isOpen) {
@@ -73,14 +80,14 @@ fun HomeScreen(viewModel: SessionViewModel, onStartWalkthrough: () -> Unit, onOp
     }
     item { Text("Recent walk-throughs", style = MaterialTheme.typography.titleMedium) }
     if (recent.isEmpty()) item { Text("None yet.", style = MaterialTheme.typography.bodyMedium) }
-    items(recent, key = { it.id }) { WalkthroughRow(it) }
+    items(recent, key = { it.id }) { WalkthroughRow(it) { onOpenJob(it.jobId) } }
   }
 }
 
 @Composable
-private fun WalkthroughRow(item: WalkthroughSummary) {
+private fun WalkthroughRow(item: WalkthroughSummary, onClick: () -> Unit) {
   val time = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
-  Card(Modifier.fillMaxWidth()) {
+  Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(item.title, style = MaterialTheme.typography.titleSmall)
@@ -91,7 +98,7 @@ private fun WalkthroughRow(item: WalkthroughSummary) {
             style = MaterialTheme.typography.bodySmall,
         )
       }
-      Text(item.phase, style = MaterialTheme.typography.labelMedium)
+      Text(if (item.phase == "STOPPED") "Record ›" else item.phase, style = MaterialTheme.typography.labelMedium)
     }
   }
 }

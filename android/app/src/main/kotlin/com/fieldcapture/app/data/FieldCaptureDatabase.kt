@@ -90,6 +90,12 @@ interface SessionDao {
   @Query("SELECT * FROM session_events WHERE walkthrough_id = :walkthroughId ORDER BY id")
   suspend fun events(walkthroughId: String): List<SessionEventEntity>
 
+  @Query("SELECT * FROM jobs WHERE id = :jobId")
+  suspend fun job(jobId: String): JobEntity?
+
+  @Query("SELECT * FROM walkthroughs WHERE job_id = :jobId ORDER BY started_at")
+  suspend fun walkthroughsForJob(jobId: String): List<WalkthroughEntity>
+
   @Query("SELECT * FROM session_events WHERE walkthrough_id = :walkthroughId ORDER BY id DESC LIMIT :limit")
   fun recentEvents(walkthroughId: String, limit: Int): Flow<List<SessionEventEntity>>
 
@@ -142,6 +148,8 @@ data class CaptureEntity(
     @ColumnInfo(name = "quality_verdict") val qualityVerdict: String? = null,
     @ColumnInfo(name = "quality_reasons") val qualityReasons: String? = null,
     @ColumnInfo(name = "retake_count") val retakeCount: Int = 0,
+    /** Photos taken for this capture by the automatic blur retry (1 = first shot was kept). */
+    @ColumnInfo(name = "capture_attempts", defaultValue = "1") val captureAttempts: Int = 1,
     /** Set when a retake replaces this capture. Superseded captures are kept as evidence. */
     @ColumnInfo(name = "superseded_by") val supersededBy: String? = null,
     /** When the voice command arrived; with [capturedAt] gives command-to-saved latency. */
@@ -169,6 +177,74 @@ data class VoiceEventEntity(
     val source: String,
 )
 
+/**
+ * Offline upload queue. One row per thing the back office needs: the job (session, journal,
+ * device info), each capture, and a final "finalize". Rows are created in the same moment the
+ * local data is saved, retried with backoff until the server acknowledges them, and never
+ * deleted, so the screen can always show what has and hasn't reached the back office.
+ */
+@Entity(tableName = "outbox", indices = [Index("job_id"), Index("state")])
+data class OutboxEntity(
+    /** "job:<id>", "capture:<id>", "finalize:<id>": natural keys, so enqueueing twice is harmless. */
+    @PrimaryKey val id: String,
+    val kind: String,
+    @ColumnInfo(name = "ref_id") val refId: String,
+    @ColumnInfo(name = "job_id") val jobId: String,
+    /** PENDING, DONE, FAILED (permanent: the server rejected it; needs a human). */
+    val state: String,
+    val attempts: Int = 0,
+    @ColumnInfo(name = "next_attempt_at") val nextAttemptAt: Long = 0,
+    @ColumnInfo(name = "last_error") val lastError: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "done_at") val doneAt: Long? = null,
+    /** Upload wall time for the stretch-goal latency numbers. */
+    @ColumnInfo(name = "upload_ms") val uploadMs: Long? = null,
+    @ColumnInfo(name = "bytes") val bytes: Long? = null,
+)
+
+data class SyncCounts(
+    val pending: Int,
+    val done: Int,
+    val failed: Int,
+)
+
+@Dao
+interface OutboxDao {
+  @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+  suspend fun enqueue(item: OutboxEntity)
+
+  /** Re-open a job item so updated journal/session data is sent again (server upserts). */
+  @Query("UPDATE outbox SET state = 'PENDING', next_attempt_at = 0 WHERE id = :id AND state != 'PENDING'")
+  suspend fun reopen(id: String)
+
+  @Query("SELECT * FROM outbox WHERE state = 'PENDING' AND next_attempt_at <= :now ORDER BY CASE kind WHEN 'JOB' THEN 0 WHEN 'CAPTURE' THEN 1 ELSE 2 END, created_at LIMIT :limit")
+  suspend fun due(now: Long, limit: Int): List<OutboxEntity>
+
+  @Query("SELECT MIN(next_attempt_at) FROM outbox WHERE state = 'PENDING'")
+  suspend fun nextDueAt(): Long?
+
+  @Query("SELECT COUNT(*) FROM outbox WHERE job_id = :jobId AND kind = 'CAPTURE' AND state = 'PENDING'")
+  suspend fun pendingCaptures(jobId: String): Int
+
+  @Query("UPDATE outbox SET state = 'DONE', done_at = :at, last_error = NULL, attempts = attempts + 1, upload_ms = :uploadMs, bytes = :bytes WHERE id = :id")
+  suspend fun markDone(id: String, at: Long, uploadMs: Long?, bytes: Long?)
+
+  @Query("UPDATE outbox SET attempts = attempts + 1, next_attempt_at = :nextAt, last_error = :error WHERE id = :id")
+  suspend fun markRetry(id: String, nextAt: Long, error: String)
+
+  @Query("UPDATE outbox SET state = 'FAILED', attempts = attempts + 1, last_error = :error WHERE id = :id")
+  suspend fun markFailed(id: String, error: String)
+
+  @Query("SELECT SUM(state = 'PENDING') AS pending, SUM(state = 'DONE') AS done, SUM(state = 'FAILED') AS failed FROM outbox")
+  fun counts(): Flow<SyncCounts?>
+
+  @Query("SELECT * FROM outbox WHERE job_id = :jobId")
+  fun forJob(jobId: String): Flow<List<OutboxEntity>>
+
+  @Query("SELECT * FROM outbox ORDER BY created_at DESC LIMIT :limit")
+  fun recent(limit: Int): Flow<List<OutboxEntity>>
+}
+
 @Dao
 interface CaptureDao {
   @Insert suspend fun insert(capture: CaptureEntity)
@@ -186,6 +262,18 @@ interface CaptureDao {
   suspend fun lastRoom(walkthroughId: String): String?
 
   @Insert suspend fun insertVoiceEvent(event: VoiceEventEntity)
+
+  @Query("SELECT * FROM captures WHERE id = :id")
+  suspend fun byId(id: String): CaptureEntity?
+
+  @Query("SELECT * FROM captures WHERE job_id = :jobId ORDER BY captured_at")
+  suspend fun forJob(jobId: String): List<CaptureEntity>
+
+  @Query("SELECT * FROM captures ORDER BY captured_at DESC LIMIT :limit")
+  fun recent(limit: Int): Flow<List<CaptureEntity>>
+
+  @Query("SELECT * FROM voice_events ORDER BY at DESC LIMIT :limit")
+  fun recentVoiceEvents(limit: Int): Flow<List<VoiceEventEntity>>
 }
 
 @Database(
@@ -195,15 +283,18 @@ interface CaptureDao {
       SessionEventEntity::class,
       CaptureEntity::class,
       VoiceEventEntity::class,
+      OutboxEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class FieldCaptureDatabase : RoomDatabase() {
   abstract fun sessionDao(): SessionDao
 
   abstract fun captureDao(): CaptureDao
+
+  abstract fun outboxDao(): OutboxDao
 
   companion object {
     fun create(context: Context): FieldCaptureDatabase =

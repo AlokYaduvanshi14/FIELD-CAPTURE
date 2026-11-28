@@ -27,6 +27,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Told after the journal for a job has been written (so sync can upload it). */
+fun interface WalkthroughListener {
+  suspend fun onJournalWritten(jobId: String, phase: WalkPhase)
+}
+
 /** Spoken feedback. TTS in the app; a recorder in tests. */
 fun interface Announcer {
   fun say(message: String)
@@ -44,6 +49,7 @@ class WalkthroughController(
     private val dao: SessionDao,
     private val announcer: Announcer,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val listener: WalkthroughListener? = null,
 ) {
   data class Ids(val jobId: String, val walkthroughId: String)
 
@@ -144,6 +150,12 @@ class WalkthroughController(
       persistPhase(transition.state.phase)
     }
     transition.effects.forEach(::execute)
+    val ids = _ids.value
+    if (listener != null && ids != null && (transition.state.phase != before.phase || transition.effects.any { it is WalkEffect.Record })) {
+      val phase = transition.state.phase
+      // Queued behind the journal writes above, so the listener sees them on disk.
+      writes.trySend { listener.onJournalWritten(ids.jobId, phase) }
+    }
   }
 
   private fun execute(effect: WalkEffect) {

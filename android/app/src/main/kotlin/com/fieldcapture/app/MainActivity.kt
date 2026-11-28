@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -30,7 +32,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.runtime.collectAsState
+import com.fieldcapture.app.ui.CapturesScreen
 import com.fieldcapture.app.ui.DeviceConnectionScreen
+import com.fieldcapture.app.ui.DiagnosticsScreen
+import com.fieldcapture.app.ui.InsightsViewModel
+import com.fieldcapture.app.ui.JobScreen
+import com.fieldcapture.app.ui.SyncPill
 import com.fieldcapture.app.ui.DeviceViewModel
 import com.fieldcapture.app.ui.HomeScreen
 import com.fieldcapture.app.ui.SessionScreen
@@ -42,7 +50,9 @@ import kotlinx.coroutines.launch
 private enum class Tab(val label: String, val icon: ImageVector) {
   HOME("Home", Icons.Filled.Home),
   SESSION("Session", Icons.Filled.RadioButtonChecked),
+  CAPTURES("Captures", Icons.Filled.PhotoLibrary),
   DEVICE("Device", Icons.Filled.Settings),
+  DIAGNOSTICS("Diagnostics", Icons.Filled.Insights),
 }
 
 class MainActivity : ComponentActivity() {
@@ -55,11 +65,14 @@ class MainActivity : ComponentActivity() {
             when (modelClass) {
               DeviceViewModel::class.java -> DeviceViewModel(container)
               SessionViewModel::class.java -> SessionViewModel(container)
+              InsightsViewModel::class.java -> InsightsViewModel(container)
               else -> error("Unknown ViewModel $modelClass")
             } as T
       }
   private val deviceViewModel by lazy { ViewModelProvider(this, factory)[DeviceViewModel::class.java] }
   private val sessionViewModel by lazy { ViewModelProvider(this, factory)[SessionViewModel::class.java] }
+  private val insightsViewModel by lazy { ViewModelProvider(this, factory)[InsightsViewModel::class.java] }
+  private var openJobId by mutableStateOf<String?>(null)
 
   private var selectedTab by mutableStateOf(Tab.HOME)
 
@@ -103,13 +116,32 @@ class MainActivity : ComponentActivity() {
             },
         ) { padding ->
           Box(Modifier.padding(padding)) {
+            val jobId = openJobId
+            if (jobId != null) {
+              JobScreen(insightsViewModel, onBack = {
+                openJobId = null
+                insightsViewModel.closeRecord()
+              })
+              return@Box
+            }
             when (selectedTab) {
               Tab.HOME ->
                   HomeScreen(
                       sessionViewModel,
                       onStartWalkthrough = ::startWalkthrough,
                       onOpenSession = { selectedTab = Tab.SESSION },
+                      onOpenJob = { id ->
+                        openJobId = id
+                        insightsViewModel.loadRecord(id)
+                      },
+                      syncStatus = {
+                        val counts = insightsViewModel.counts.collectAsState().value
+                        val online = insightsViewModel.online.collectAsState().value
+                        SyncPill(online, counts?.pending ?: 0, counts?.failed ?: 0)
+                      },
                   )
+              Tab.CAPTURES -> CapturesScreen(insightsViewModel)
+              Tab.DIAGNOSTICS -> DiagnosticsScreen(insightsViewModel)
               Tab.SESSION -> SessionScreen(sessionViewModel, onStartWalkthrough = ::startWalkthrough)
               Tab.DEVICE -> DeviceConnectionScreen(deviceViewModel, onRegister = { DatPlatform.startRegistration(this@MainActivity) })
             }

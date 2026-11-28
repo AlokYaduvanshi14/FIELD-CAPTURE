@@ -6,6 +6,7 @@ plugins {
   alias(libs.plugins.kotlin.android)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.ksp)
+  alias(libs.plugins.kotlin.serialization)
 }
 
 val localProperties =
@@ -39,6 +40,11 @@ android {
     resValue("string", "mwdat_application_id", localProperties.getProperty("mwdat_application_id", "0"))
     resValue("string", "mwdat_client_token", localProperties.getProperty("mwdat_client_token", "0"))
 
+    // Back office. Default works over USB with `adb reverse tcp:8000 tcp:8000`; for Wi-Fi set
+    // backend_url=http://<laptop-ip>:8000 in local.properties. Editable in the Diagnostics screen.
+    buildConfigField("String", "BACKEND_URL", "\"${localProperties.getProperty("backend_url", "http://127.0.0.1:8000")}\"")
+    buildConfigField("String", "BACKEND_TOKEN", "\"${localProperties.getProperty("backend_token", "dev-token")}\"")
+
     // true: drive Mock Device Kit glasses (phone camera as the glasses feed).
     buildConfigField(
         "boolean",
@@ -52,6 +58,9 @@ android {
     targetCompatibility = JavaVersion.VERSION_17
   }
   packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+  // Repo-level config (fitted quality thresholds, line-item catalogue) ships inside the APK, so
+  // the phone runs exactly the thresholds the eval report describes.
+  sourceSets["main"].assets.srcDirs("src/main/assets", "../../config")
 }
 
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
@@ -71,9 +80,13 @@ dependencies {
   implementation(libs.room.runtime)
   implementation(libs.room.ktx)
   ksp(libs.room.compiler)
+  implementation(libs.okhttp)
+  implementation(libs.work.runtime)
+  implementation(libs.kotlinx.serialization.json)
 
   testImplementation(libs.junit)
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.rules)
+  androidTestImplementation(libs.okhttp.mockwebserver)
 }

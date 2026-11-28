@@ -91,11 +91,21 @@ class DatGlassesDevice(
   private var stopRequested = false
   private var lastStreamError: StreamError? = null
   private var loggedFrameLayout = false
+  private var linkWatchdog: Job? = null
+  @Volatile private var stalledWindows = 0
 
   /** Start following registration and device state. Call after `Wearables.initialize()`. */
   fun startObserving() {
     if (observing) return
     observing = true
+    scope.launch {
+      _availability.collect { availability ->
+        Log.i(TAG, "Availability $availability")
+        val linkDown = availability !is DeviceAvailability.Connected || availability.isHingeOpen == false
+        val session = activeSession
+        if (linkDown && session != null && _session.value.phase in BUSY_PHASES) armLinkWatchdog(session)
+      }
+    }
     scope.launch { Wearables.registrationState.collect { _registration.value = it.toStatus() } }
     scope.launch {
       Wearables.devices.collectLatest { ids ->
@@ -305,6 +315,14 @@ class DatGlassesDevice(
           while (true) {
             kotlinx.coroutines.delay(FRAME_STATS_INTERVAL_MS)
             Log.i(TAG, "Frames last ${FRAME_STATS_INTERVAL_MS / 1000}s: $stats, subscribers=${_frames.subscriptionCount.value}")
+            // Diagnostic only: raw frames also stop legitimately when the app is backgrounded,
+            // so a stall alone never ends a session.
+            if (stats.received == 0 && _session.value.phase == SessionPhase.STREAMING) {
+              if (++stalledWindows == 2) {
+                Log.w(TAG, "Stream reports STREAMING but delivered no frames for ${2 * FRAME_STATS_INTERVAL_MS / 1000}s")
+                _events.emit(GlassesEvent.Warning("Camera stream stalled"))
+              }
+            } else stalledWindows = 0
             stats.reset()
           }
         }
@@ -352,14 +370,37 @@ class DatGlassesDevice(
 
   private fun onSessionStopped(session: DeviceSession) {
     if (activeSession !== session) return
-    scope.launch {
-      val reason = stopReason()
-      Log.i(TAG, "Session stopped: $reason")
-      sessionJobs.forEach { it.cancel() }
-      sessionJobs.clear()
-      camera = null
-      activeSession = null
-      _session.value = GlassesSessionStatus(SessionPhase.STOPPED, reason)
+    scope.launch { finishStopped(session, stopReason()) }
+  }
+
+  private fun finishStopped(session: DeviceSession, reason: StopReason) {
+    if (activeSession !== session) return
+    Log.i(TAG, "Session stopped: $reason")
+    linkWatchdog?.cancel()
+    sessionJobs.forEach { it.cancel() }
+    sessionJobs.clear()
+    camera = null
+    activeSession = null
+    _session.value = GlassesSessionStatus(SessionPhase.STOPPED, reason)
+  }
+
+  /**
+   * Found on Mock Device Kit: powering the glasses off ~20 ms after a photo transfer closes the
+   * device channels, but the DeviceSession never reaches STOPPED; the app would believe it is
+   * still streaming indefinitely. When the link reports down and the session hasn't stopped
+   * within [LINK_LOST_GRACE_MS], stop it ourselves and report the drop, so recovery starts.
+   */
+  private fun armLinkWatchdog(session: DeviceSession) {
+    linkWatchdog?.cancel()
+    linkWatchdog = scope.launch {
+      kotlinx.coroutines.delay(LINK_LOST_GRACE_MS)
+      if (activeSession !== session || _session.value.phase == SessionPhase.STOPPED) return@launch
+      val hinge = (_availability.value as? DeviceAvailability.Connected)?.isHingeOpen == false
+      Log.w(TAG, "Link down for ${LINK_LOST_GRACE_MS} ms but session still ${_session.value.phase}; forcing stop")
+      _events.emit(GlassesEvent.Warning("Glasses link lost without a session stop; recovered by watchdog"))
+      session.stop()
+      kotlinx.coroutines.delay(2_000)
+      finishStopped(session, if (hinge) StopReason.HINGE_CLOSED else StopReason.DEVICE_LOST)
     }
   }
 
@@ -405,6 +446,7 @@ class DatGlassesDevice(
     const val PHOTO_TIMEOUT_MS = 10_000L
     const val LINK_SETTLE_MS = 1_500L
     const val FRAME_STATS_INTERVAL_MS = 5_000L
+    const val LINK_LOST_GRACE_MS = 3_000L
     val BUSY_PHASES = setOf(SessionPhase.CONNECTING, SessionPhase.STREAMING, SessionPhase.PAUSED, SessionPhase.STOPPING)
   }
 }
